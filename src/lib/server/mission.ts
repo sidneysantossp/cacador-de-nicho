@@ -41,7 +41,7 @@ async function loadMissionState(){
 }
 
 async function providerHealth(){
-  const result={youtube:false,openai:false,blockers:[] as string[]};
+  const result={youtube:false,nvidia:false,openai:false,ai:false,blockers:[] as string[]};
   try{
     const key=await providerSecret('youtube');
     await testProvider('youtube',key);
@@ -51,13 +51,17 @@ async function providerHealth(){
   }
   if(providerAiAutorun()){
     try{
-      const config=await settings();
+      const key=await providerSecret('nvidia');
+      await testProvider('nvidia',key);
+      result.nvidia=true;
+    }catch{result.nvidia=false;}
+    try{
       const key=await providerSecret('openai');
-      await testProvider('openai',key,config.analysisModel);
+      await testProvider('openai',key,'gpt-5.6-terra');
       result.openai=true;
-    }catch{
-      result.openai=false;
-    }
+    }catch{result.openai=false;}
+    result.ai=result.nvidia||result.openai;
+    if(!result.ai)result.blockers.push('Nemotron e a segunda opção OpenAI estão indisponíveis.');
   }
   return result;
 }
@@ -185,6 +189,8 @@ export async function runMission():Promise<MissionBrief>{
       supabase:true,
       youtube:healthResult.youtube,
       openai:healthResult.openai,
+      nvidia:healthResult.nvidia,
+      ai:healthResult.ai,
       blockers:[...healthResult.blockers]
     };
 
@@ -200,7 +206,7 @@ export async function runMission():Promise<MissionBrief>{
     let studiesGenerated=0;
 
     // Close the nearest-to-revenue gap first: a completed study without a fresh report.
-    if(aiAutorun&&health.openai){
+    if(aiAutorun&&health.ai){
       const pendingStudy=state.studies
         .filter(study=>{
           const report=state.reports.find(item=>item.channelStudyId===study.id);
