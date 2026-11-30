@@ -4,6 +4,7 @@ import OpenAI from 'openai';
 import { providerSecret } from './providers';
 import { HttpError } from './auth';
 import { parseNvidiaJsonContent } from '@/lib/nvidia-json';
+import { withFactoryInstructions } from '@/lib/production-operating-system';
 
 export const NVIDIA_MODEL_ID='nvidia/nemotron-3.5-lightning-30b-a3b' as const;
 const NVIDIA_BASE_URL='https://integrate.api.nvidia.com/v1';
@@ -25,7 +26,7 @@ async function openAi(options:Options){
 async function nemotronParse(args:ParseArgs,options:Options){
   const schema=schemaFrom(args);
   const client=new OpenAI({apiKey:await providerSecret('nvidia'),baseURL:NVIDIA_BASE_URL,timeout:options.timeout,maxRetries:0});
-  const rawInstructions=String((args as unknown as {instructions?:string}).instructions??'');
+  const rawInstructions=withFactoryInstructions(String((args as unknown as {instructions?:string}).instructions??''));
   const rawInput=(args as unknown as {input?:unknown}).input;
   const input=typeof rawInput==='string'?rawInput:JSON.stringify(rawInput??{});
   const requested=Number((args as unknown as {max_output_tokens?:number}).max_output_tokens??6000);
