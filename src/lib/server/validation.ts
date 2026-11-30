@@ -1,5 +1,5 @@
 import { z } from 'zod';
-export const modelIds=['gpt-5.6-luna','gpt-5.6-terra','gpt-5.6-sol'] as const;
+export const modelIds=['nvidia/nemotron-3.5-lightning-30b-a3b'] as const;
 export const modelSchema=z.enum(modelIds);
 export const productionOperatingSystemPointerSchema=z.object({
  id:z.literal('factory-mode'),
