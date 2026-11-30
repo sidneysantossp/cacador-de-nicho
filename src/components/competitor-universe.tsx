@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, BrainCircuit, FileUp, Globe2, Layers3, RefreshCw, Search, Sparkles, TrendingUp, UsersRound, Video, X } from 'lucide-react';
 import type { UniverseCompetitor, UniverseCompetitorStatus, UniverseImportQueueSummary, UniverseMarketIntelligence, UniversePriorityDiscovery } from '@/lib/types';
 import { PRIORITY_CONTENT_MODELS, priorityTextMatchesTerm, type PriorityContentModel } from '@/lib/priority-content-models';
@@ -60,6 +60,7 @@ function extractInputs(text:string){
 function CompetitorCard({
   competitor,
   busy,
+  operatorBusy,
   onRefresh,
   onAnalyze,
   onIntelligence,
@@ -67,6 +68,7 @@ function CompetitorCard({
 }:{
   competitor:UniverseCompetitor;
   busy:string;
+  operatorBusy:boolean;
   onRefresh:(ids:string[])=>Promise<boolean|undefined>;
   onAnalyze:(competitor:UniverseCompetitor)=>Promise<void>;
   onIntelligence:(ids:string[])=>Promise<boolean|undefined>;
@@ -125,12 +127,47 @@ function CompetitorCard({
 
     <div className="universe-card-actions">
       {competitor.dna&&<button className="button subtle small" onClick={()=>onOpenDna(competitor)}><BrainCircuit size={14}/>Ver DNA</button>}
-      <button className="button subtle small" disabled={!!busy} onClick={()=>void onIntelligence([competitor.id])}><Sparkles size={14}/>{competitor.dna?'Atualizar DNA':'Gerar DNA'}</button>
+      <button className="button subtle small" disabled={!!busy||operatorBusy} onClick={()=>void onIntelligence([competitor.id])}><Sparkles size={14}/>{competitor.dna?'Atualizar DNA via Operator':'Gerar DNA via Operator'}</button>
       <button className="button subtle small" disabled={!!busy} onClick={()=>void onAnalyze(competitor)}><BrainCircuit size={14}/>Anatomia</button>
       <button className="button subtle small" disabled={!!busy} onClick={()=>void onRefresh([competitor.id])}><RefreshCw size={14}/>Atualizar</button>
       <a className="button subtle small" href={competitor.url} target="_blank" rel="noreferrer">YouTube <ArrowUpRight size={14}/></a>
     </div>
   </article>;
+}
+
+type UniverseOperatorKind='universe-dna'|'universe-market';
+type UniverseOperatorFlow={
+  kind:UniverseOperatorKind;
+  context:Record<string,unknown>;
+  prompt:string;
+  output:string;
+  error:string;
+  copied:boolean;
+};
+
+function universeOperatorPrompt(kind:UniverseOperatorKind,context:Record<string,unknown>){
+  const instructions=kind==='universe-dna'?[
+    'Você está executando ChatGPT Operator Analysis para o Competitor Universe.',
+    'Analise somente os metadados públicos fornecidos: descrição, títulos, datas, duração, visualizações, sinais e métricas do snapshot.',
+    'Não afirme ter assistido vídeos, ouvido narração ou inspecionado thumbnails. Não infira CTR, retenção, receita, RPM, causalidade ou dados demográficos.',
+    'Produza um Channel DNA para cada item de selected. Não descarte canais por discordar do nicho aprovado; descreva com precisão o nicho realmente observado e registre limitações.',
+    'primaryNiche e subniche devem ser rótulos curtos, estáveis e em INGLÊS. formatSignature pode ser um rótulo curto em inglês. Os demais textos explicativos devem ser em português.',
+    'Use somente campos presentes no schema: channelId, summary, primaryNiche, subniche, audienceIntent, editorialPromise, formatSignature, contentPillars (2–8), recurringEntities (0–10), titlePatterns (2–8), curiosityMechanisms (2–8), emotionalDrivers (0–8), differentiationSignals (0–8), limitations (1–8).',
+    'Copie expectedLastMonitoredAt exatamente do contexto para cada item. Não gere timestamps novos.',
+    'Responda SOMENTE com JSON válido no formato {"items":[{"expectedLastMonitoredAt":"...","dna":{"channelId":"..."}}]}. Sem Markdown, comentários ou texto fora do JSON.'
+  ].join('\n'):[
+    'Você está executando ChatGPT Operator Analysis para o Competitor Universe Market Intelligence.',
+    'Compare os concorrentes e seus Channel DNA usando somente os metadados e vídeos listados no contexto.',
+    'Uma curva representa um mecanismo editorial repetível entre criadores independentes. Não agrupe canais somente por pertencerem ao mesmo tema; diferencie formatos como documentário narrado, timelapse, lista, aula curta e ambiente silencioso.',
+    'Cada supportingChannelId deve existir exatamente na lista de channelId fornecida. Não invente canais, IDs, vídeos, views ou evidências.',
+    'Classificação de curva e evidência de gaps serão calculadas pelo backend; não inclua campos de classificação. Use de 1 a 8 curvas. Gaps devem apontar curveKey de uma curva que você criou.',
+    'Para gaps, targetSpace deve ser uma frase nominal curta em INGLÊS que descreva somente o domínio de conteúdo. targetKeywords deve conter de 3 a 8 expressões nominais específicas em INGLÊS. Evite palavras genéricas isoladas como sea, ocean, space, history, engineering ou project; exija termos específicos do domínio.',
+    'targetEvidenceChannelIds só pode conter canal quando títulos fornecidos comprovam o domínio-alvo, não apenas o formato ou uma palavra genérica. Se não houver evidência, use array vazio. Não declare demanda ampla com base em um único exemplo.',
+    'Titles e firstTests devem ser em INGLÊS. Tese, mecanismos, rationale, changedVariable, preservedMechanism, riscos e limitations devem ser em português. sampleSaturation descreve somente a amostra fornecida.',
+    'Não infira CTR, retenção, receita, RPM, causalidade, popularidade futura ou precisão científica/histórica além do que os metadados sustentam.',
+    'Responda SOMENTE com JSON válido no formato {"raw":{"curves":[{"key":"...","name":"...","thesis":"...","mechanismSteps":["..."],"supportingChannelIds":["..."],"clusters":[],"evidence":["..."],"counterEvidence":[],"recurringTitlePatterns":[],"transferableVariables":["..."],"limitations":["..."]}],"gaps":[{"curveKey":"...","title":"...","targetSpace":"...","targetKeywords":["..."],"preservedMechanism":"...","changedVariable":"...","targetEvidenceChannelIds":[],"demandEvidence":[],"sampleSaturation":"low|medium|high|uncertain","rationale":"...","risks":[],"firstTests":["...","...","..."]}],"limitations":["..."]}}. Sem Markdown ou texto fora do JSON.'
+  ].join('\n');
+  return instructions+'\n\nCONTEXTO JSON (fonte dos dados):\n'+JSON.stringify(context,null,2);
 }
 
 export default function CompetitorUniverse({
@@ -142,13 +179,13 @@ export default function CompetitorUniverse({
   onImport,
   onRefresh,
   onAnalyze,
-  onIntelligence,
   intelligence,
-  onCurves,
   queue,
   onQueue,
   onPriorityDiscover,
-  onOpenDna
+  onOpenDna,
+  operatorRequest,
+  onOperatorRequestHandled
 }:{
   competitors:UniverseCompetitor[];
   priorityModels:PriorityContentModel[];
@@ -158,13 +195,13 @@ export default function CompetitorUniverse({
   onImport:(inputs:string[])=>Promise<void>;
   onRefresh:(ids:string[])=>Promise<boolean|undefined>;
   onAnalyze:(competitor:UniverseCompetitor)=>Promise<void>;
-  onIntelligence:(ids:string[])=>Promise<boolean|undefined>;
   intelligence?:UniverseMarketIntelligence|null;
-  onCurves:()=>Promise<boolean|undefined>;
   queue?:UniverseImportQueueSummary|null;
   onQueue:()=>Promise<boolean|undefined>;
   onPriorityDiscover:(modelIds?:string[])=>Promise<boolean|undefined>;
   onOpenDna:(competitor:UniverseCompetitor)=>void;
+  operatorRequest?:{kind:UniverseOperatorKind;ids?:string[];requestId:number}|null;
+  onOperatorRequestHandled?:()=>void;
 }){
   const [query,setQuery]=useState('');
   const [cluster,setCluster]=useState('Todos');
@@ -173,6 +210,64 @@ export default function CompetitorUniverse({
   const [showImport,setShowImport]=useState(false);
   const [importText,setImportText]=useState('');
   const [section,setSection]=useState<'competitors'|'curves'|'gaps'>('competitors');
+  const [operatorFlow,setOperatorFlow]=useState<UniverseOperatorFlow|null>(null);
+  const [operatorBusy,setOperatorBusy]=useState(false);
+  const prepareOperatorAnalysis=useCallback(async(kind:UniverseOperatorKind,ids?:string[])=>{
+    setOperatorBusy(true);
+    try{
+      const query=new URLSearchParams({kind});
+      if(ids?.length)query.set('ids',ids.join(','));
+      const response=await fetch(`/api/operator-analysis?${query.toString()}`,{cache:'no-store'});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(payload.message??'Não foi possível preparar o contexto do Operator Analysis.');
+      const prompt=universeOperatorPrompt(kind,payload as Record<string,unknown>);
+      setOperatorFlow({kind,context:payload as Record<string,unknown>,prompt,output:'',error:'',copied:false});
+    }catch(error){
+      window.alert(error instanceof Error?error.message:'Falha ao preparar Operator Analysis.');
+    }finally{setOperatorBusy(false);}
+  },[]);
+
+  useEffect(()=>{
+    if(!operatorRequest)return;
+    void prepareOperatorAnalysis(operatorRequest.kind,operatorRequest.ids);
+    onOperatorRequestHandled?.();
+  },[operatorRequest,prepareOperatorAnalysis,onOperatorRequestHandled]);
+
+  async function copyOperatorPrompt(){
+    if(!operatorFlow)return;
+    try{
+      await navigator.clipboard.writeText(operatorFlow.prompt);
+      setOperatorFlow(current=>current?{...current,copied:true}:current);
+    }catch{
+      setOperatorFlow(current=>current?{...current,error:'A cópia automática foi bloqueada pelo navegador. Selecione o texto do contexto e copie manualmente.'}:current);
+    }
+  }
+
+  async function importOperatorResult(){
+    if(!operatorFlow)return;
+    let parsed:Record<string,unknown>;
+    try{
+      parsed=JSON.parse(operatorFlow.output) as Record<string,unknown>;
+    }catch{
+      setOperatorFlow(current=>current?{...current,error:'O resultado não é um JSON válido. Cole somente o objeto JSON solicitado.'}:current);
+      return;
+    }
+    const body=operatorFlow.kind==='universe-dna'
+      ?{...parsed,action:'import-universe-dna'}
+      :{action:'import-universe-market',snapshot:operatorFlow.context.snapshot,raw:parsed.raw};
+    setOperatorBusy(true);
+    try{
+      const response=await fetch('/api/operator-analysis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(result.message??'O servidor recusou a importação.');
+      setOperatorFlow(null);
+      window.alert(result.message??'Operator Analysis importado e validado.');
+      await onRefresh([]);
+    }catch(error){
+      setOperatorFlow(current=>current?{...current,error:error instanceof Error?error.message:'Falha ao importar resultado.'}:current);
+    }finally{setOperatorBusy(false);}
+  }
+
   const parsed=useMemo(()=>extractInputs(importText),[importText]);
   const rawEntries=useMemo(()=>importText.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).length,[importText]);
   const duplicateEntries=Math.max(0,rawEntries-parsed.length);
@@ -220,8 +315,8 @@ export default function CompetitorUniverse({
       <div className="universe-hero-actions">
         <button className="button primary" disabled={mode==='demo'||!!busy} onClick={()=>void onPriorityDiscover()}><Search size={16}/>{busy==='universePriorityDiscover'?'Pesquisando…':'Pesquisar modelos aprovados'}</button>
         <button className="button subtle" disabled={mode==='demo'||!!busy||!strategicCompetitors.length} onClick={()=>void onRefresh([])}><RefreshCw size={16}/>{busy==='universeRefresh'?'Atualizando…':'Atualizar escopo'}</button>
-        <button className="button subtle" disabled={mode==='demo'||!!busy||!strategicCompetitors.length||dnaPending===0} onClick={()=>void onIntelligence([])}><Sparkles size={16}/>{busy==='universeIntelligence'?'Analisando…':dnaPending===0?'DNA completo':'Gerar próximo lote DNA'}</button>
-        <button className="button subtle" disabled={mode==='demo'||!!busy||dnaReady<2} onClick={()=>void onCurves()}><Layers3 size={16}/>{busy==='universeCurves'?'Extraindo…':'Extrair curvas'}</button>
+        <button className="button subtle" disabled={mode==='demo'||!!busy||operatorBusy||!strategicCompetitors.length||dnaPending===0} onClick={()=>void prepareOperatorAnalysis('universe-dna')}><Sparkles size={16}/>{operatorBusy?'Preparando…':dnaPending===0?'DNA completo':'Operator Analysis · Gerar DNA'}</button>
+        <button className="button subtle" disabled={mode==='demo'||!!busy||operatorBusy||dnaReady<2} onClick={()=>void prepareOperatorAnalysis('universe-market')}><Layers3 size={16}/>{operatorBusy?'Preparando…':'Operator Analysis · Extrair curvas'}</button>
         <button className="button subtle" disabled={mode==='demo'||!!busy} onClick={()=>setShowImport(true)}><FileUp size={16}/>Importar manualmente</button>
       </div>
     </section>
@@ -268,8 +363,8 @@ export default function CompetitorUniverse({
           <h3>{dnaReady} de {strategicCompetitors.length} concorrentes com DNA persistido</h3>
           <p>{dnaPending} pendente(s) · lotes de até 5 · gaps em investigação + cobertura de clusters + sinais fortes</p>
         </div>
-        <button className="button primary small" disabled={mode==='demo'||!!busy||dnaPending===0} onClick={()=>void onIntelligence([])}>
-          <Sparkles size={15}/>{busy==='universeIntelligence'?'Gerando lote…':dnaPending===0?'DNA concluído':'Gerar próximo lote'}
+        <button className="button primary small" disabled={mode==='demo'||!!busy||operatorBusy||dnaPending===0} onClick={()=>void prepareOperatorAnalysis('universe-dna')}>
+          <Sparkles size={15}/>{operatorBusy?'Preparando…':dnaPending===0?'DNA concluído':'Operator Analysis · Gerar próximo lote'}
         </button>
       </div>
       <div className="universe-bootstrap-bar"><span style={{width:`${dnaProgressPct}%`}}/></div>
@@ -321,7 +416,7 @@ export default function CompetitorUniverse({
         <div><span className="eyebrow">CLUSTER</span><h2>{name}</h2></div>
         <p>{items.length} canal(is) · {items.filter(item=>item.signals.length).length} com sinal · {items.filter(item=>item.status==='breakout').length} breakout</p>
       </div>
-      <div className="universe-grid">{items.map(item=><CompetitorCard key={item.id} competitor={item} busy={busy} onRefresh={onRefresh} onAnalyze={onAnalyze} onIntelligence={onIntelligence} onOpenDna={onOpenDna}/>)}</div>
+      <div className="universe-grid">{items.map(item=><CompetitorCard key={item.id} competitor={item} busy={busy} operatorBusy={operatorBusy} onRefresh={onRefresh} onAnalyze={onAnalyze} onIntelligence={async(ids)=>{await prepareOperatorAnalysis('universe-dna',ids);return true;}} onOpenDna={onOpenDna}/>)}</div>
     </section>)}
 
     </>}
@@ -358,6 +453,26 @@ export default function CompetitorUniverse({
       })}</div>}
     </section>}
 
+
+    {operatorFlow&&<div className="universe-import-overlay" role="presentation">
+      <section className="universe-import-panel universe-operator-panel">
+        <button className="universe-import-close" onClick={()=>setOperatorFlow(null)} aria-label="Fechar"><X size={18}/></button>
+        <span className="eyebrow">CHATGPT OPERATOR ANALYSIS</span>
+        <h2>{operatorFlow.kind==='universe-dna'?'Channel DNA · análise assistida':'Market Intelligence · curvas e gaps'}</h2>
+        <p>{operatorFlow.kind==='universe-dna'?'Copie as instruções e os dados do lote, execute a análise no ChatGPT e cole abaixo o JSON retornado. O snapshot será validado antes de salvar cada DNA.':'Copie o contexto dos concorrentes e das DNAs. Depois de analisar curvas e gaps no ChatGPT, cole o objeto raw abaixo. O servidor recalcula classificações e revalida evidências contra o snapshot.'}</p>
+        <div className="universe-operator-actions">
+          <button className="button primary" onClick={()=>void copyOperatorPrompt()}><FileUp size={15}/>{operatorFlow.copied?'Contexto copiado':'Copiar instruções + contexto'}</button>
+          <span>{operatorFlow.kind==='universe-dna'?`${Array.isArray(operatorFlow.context.selected)?operatorFlow.context.selected.length:0} canal(is) neste lote`:`${Array.isArray(operatorFlow.context.competitors)?operatorFlow.context.competitors.length:0} concorrentes no snapshot`}</span>
+        </div>
+        <label className="universe-operator-label">INSTRUÇÕES E CONTEXTO PARA O CHATGPT<textarea readOnly value={operatorFlow.prompt}/></label>
+        <label className="universe-operator-label">RESULTADO JSON DO OPERATOR ANALYSIS<textarea value={operatorFlow.output} onChange={event=>setOperatorFlow(current=>current?{...current,output:event.target.value,error:''}:current)} placeholder={operatorFlow.kind==='universe-dna'?'Cole aqui {"items":[{"expectedLastMonitoredAt":"...","dna":{...}}]}':'Cole aqui {"raw":{"curves":[...],"gaps":[...],"limitations":[]}}'}/></label>
+        {operatorFlow.error&&<p className="universe-operator-error">{operatorFlow.error}</p>}
+        <div className="universe-import-actions">
+          <button className="button subtle" onClick={()=>setOperatorFlow(null)}>Fechar</button>
+          <button className="button primary" disabled={operatorBusy||!operatorFlow.output.trim()} onClick={()=>void importOperatorResult()}>{operatorBusy?'Validando…':'Importar resultado validado'}</button>
+        </div>
+      </section>
+    </div>}
 
     {showImport&&<div className="universe-import-overlay" role="presentation">
       <section className="universe-import-panel">

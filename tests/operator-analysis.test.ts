@@ -67,3 +67,15 @@ test('Universe market operator import accepts persisted legacy DNA timestamp str
   const route=readFileSync('src/app/api/operator-analysis/route.ts','utf8');
   assert.match(route,/expectedDnaGeneratedAt:z\.string\(\)\.trim\(\)\.min\(1\)\.max\(80\)\.nullable\(\)/);
 });
+
+
+test('Universe DNA and market buttons use the authenticated Operator Analysis handoff',()=>{
+  const component=readFileSync('src/components/competitor-universe.tsx','utf8');
+  const dashboard=readFileSync('src/components/dashboard.tsx','utf8');
+  assert.match(component,/fetch\(`\/api\/operator-analysis\?/);
+  assert.match(component,/action:'import-universe-dna'/);
+  assert.match(component,/action:'import-universe-market'/);
+  assert.match(component,/Operator Analysis · Extrair curvas/);
+  assert.doesNotMatch(dashboard,/action:\s*'universeIntelligence'/);
+  assert.doesNotMatch(dashboard,/action:\s*'universeCurves'/);
+});
