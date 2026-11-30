@@ -56,6 +56,20 @@ export default function Dashboard(){
  function demoSave(next:RadarData){setData(next);localStorage.setItem(STORAGE,JSON.stringify({managedChannels:next.managedChannels,decisions:next.decisions,contexts:next.contexts,settings:next.settings}));}
  function saveManagedChannel(managedChannel:ManagedChannel){if(data.mode==='demo'){const exists=data.managedChannels.some(item=>item.id===managedChannel.id);demoSave({...data,managedChannels:exists?data.managedChannels.map(item=>item.id===managedChannel.id?managedChannel:item):[managedChannel,...data.managedChannels]});setToast(exists?'Canal atualizado no portfólio desta demonstração.':'Canal adicionado ao portfólio desta demonstração.');return;}void action({action:'managedChannel',managedChannel},'managedChannel');}
  async function action(payload:Record<string,unknown>,key:string){setBusy(key);try{const res=await fetch('/api/actions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await res.json();if(!res.ok)throw new Error(result.error??result.message??'Não foi possível concluir.');setToast(result.message??'Solicitação registrada.');await refresh();return true;}catch(e){setToast(e instanceof Error?e.message:'Falha na solicitação.');return false;}finally{setBusy('');}}
+ async function discoverApprovedUniverseModels(modelIds?:string[]){
+  setBusy('universePriorityDiscover');
+  try{
+   const res=await fetch('/api/universe-priority-discovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(modelIds?.length?{priorityModelIds:modelIds}:{})});
+   const result=await res.json().catch(()=>({}));
+   if(!res.ok)throw new Error(result.error??result.message??'Falha ao pesquisar os modelos aprovados.');
+   setToast(result.message??'Pesquisa do Universe concluída.');
+   await refresh();
+   return true;
+  }catch(e){
+   setToast(e instanceof Error?e.message:'Falha na pesquisa de modelos aprovados.');
+   return false;
+  }finally{setBusy('');}
+ }
  async function importUniverse(inputs:string[]){
   setBusy('universeImport');
   let imported=0,failed=0;
@@ -151,7 +165,7 @@ export default function Dashboard(){
       onIntelligence={(ids)=>action({action:'universeIntelligence',universeIds:ids},'universeIntelligence')}
       onCurves={()=>action({action:'universeCurves'},'universeCurves')}
       onQueue={()=>action({action:'universeQueue'},'universeQueue')}
-      onPriorityDiscover={(modelIds)=>action({action:'universePriorityDiscover',priorityModelIds:modelIds},'universePriorityDiscover')}
+      onPriorityDiscover={discoverApprovedUniverseModels}
       onOpenDna={(competitor)=>{setUniverseDnaId(competitor.id);setView('universeDna');window.scrollTo({top:0,behavior:'smooth'});}}
     />}
     {view==='universeDna'&&<ChannelDnaPage
