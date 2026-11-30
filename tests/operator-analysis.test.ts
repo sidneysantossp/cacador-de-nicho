@@ -8,6 +8,7 @@ test('Operator Analysis exposes all four assisted-manual import surfaces',()=>{
   assert.match(route,/kind==='opportunity-report'/);
   assert.match(route,/kind==='universe-dna'/);
   assert.match(route,/kind==='universe-market'/);
+  assert.match(route,/kind==='provider-readiness'/);
   assert.match(route,/import-channel-study/);
   assert.match(route,/import-opportunity-report/);
   assert.match(route,/import-universe-dna/);
@@ -69,26 +70,41 @@ test('Universe market operator import accepts persisted legacy DNA timestamp str
 });
 
 
-test('Universe DNA and market buttons use the authenticated Operator Analysis handoff',()=>{
+test('Universe DNA and Market Intelligence buttons call the automatic Nemotron-backed actions',()=>{
   const component=readFileSync('src/components/competitor-universe.tsx','utf8');
   const dashboard=readFileSync('src/components/dashboard.tsx','utf8');
-  assert.match(component,/fetch\(`\/api\/operator-analysis\?/);
-  assert.match(component,/action:'import-universe-dna'/);
-  assert.match(component,/action:'import-universe-market'/);
-  assert.match(component,/Operator Analysis · Extrair curvas/);
-  assert.doesNotMatch(dashboard,/action:\s*'universeIntelligence'/);
-  assert.doesNotMatch(dashboard,/action:\s*'universeCurves'/);
+  assert.match(component,/Gerar Channel DNA com Nemotron/);
+  assert.match(component,/Extrair curvas com Nemotron/);
+  assert.match(dashboard,/action:'universeIntelligence'/);
+  assert.match(dashboard,/action:'universeCurves'/);
+});
+
+test('Universe Channel Anatomy uses the automatic Channel Study endpoint',()=>{
+  const component=readFileSync('src/components/competitor-universe.tsx','utf8');
+  const dashboard=readFileSync('src/components/dashboard.tsx','utf8');
+  assert.match(component,/Anatomia com Nemotron/);
+  assert.match(dashboard,/async function analyzeUniverseCompetitor/);
+  assert.match(dashboard,/action:'channelStudy'/);
+  assert.doesNotMatch(dashboard,/kind:'channel-study',input:universeDnaCompetitor/);
 });
 
 
-test('Universe Channel Anatomy is handed to authenticated Operator Analysis instead of provider AI',()=>{
-  const component=readFileSync('src/components/competitor-universe.tsx','utf8');
-  const dashboard=readFileSync('src/components/dashboard.tsx','utf8');
-  assert.match(component,/kind==='channel-study'/);
-  assert.match(component,/action:'import-channel-study'/);
-  assert.match(component,/api\/operator-analysis\?/);
-  assert.match(component,/Anatomia via Operator/);
-  assert.doesNotMatch(component,/onAnalyze=\{onAnalyze\}/);
-  assert.doesNotMatch(dashboard,/analyzeUniverseCompetitor/);
-  assert.match(dashboard,/kind:'channel-study',input:universeDnaCompetitor\.url/);
+test('Nemotron is the primary text AI provider and OpenAI is the automatic fallback',()=>{
+  const provider=readFileSync('src/lib/server/ai-provider.ts','utf8');
+  const jobs=readFileSync('src/lib/server/jobs.ts','utf8');
+  const settings=readFileSync('src/lib/server/db.ts','utf8');
+  assert.match(provider,/primary:'nvidia',secondary:'openai'/);
+  assert.match(provider,/nemotronParse\(args,options\)/);
+  assert.match(provider,/fallback\.responses\.parse/);
+  assert.match(settings,/nvidia\/nemotron-3\.5-lightning-30b-a3b/);
+  assert.match(jobs,/providerAvailable\('nvidia'\)\|\|await providerAvailable\('openai'\)/);
+});
+
+test('provider readiness returns only safe model and configured/ready metadata',()=>{
+  const route=readFileSync('src/app/api/operator-analysis/route.ts','utf8');
+  assert.match(route,/kind==='provider-readiness'/);
+  assert.match(route,/providerStatuses\(\)/);
+  assert.match(route,/testProvider\(provider,key/);
+  assert.match(route,/effectiveProvider:nvidia\.ready/);
+  assert.doesNotMatch(route,/JSON\.stringify\(key/);
 });

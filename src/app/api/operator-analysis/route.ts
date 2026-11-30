@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { authenticated, errorResponse, HttpError, requireOperator } from '@/lib/server/auth';
-import { dbConfigured } from '@/lib/server/db';
+import { dbConfigured, settings } from '@/lib/server/db';
+import { providerSecret, providerStatuses, testProvider } from '@/lib/server/providers';
+import { NVIDIA_MODEL_ID } from '@/lib/server/ai-provider';
 import {
   channelNicheProfileSchema, channelStudyAnatomySchema, channelThumbnailAnalysisSchema,
   opportunityReportBodySchema, universeChannelDnaSchema, universeCurvesGapsSchema
@@ -59,6 +61,28 @@ export async function GET(request:Request){
     const url=new URL(request.url);
     const kind=url.searchParams.get('kind')?.trim();
 
+    if(kind==='provider-readiness'){
+      const [statuses,config]=await Promise.all([providerStatuses(),settings()]);
+      const configured=(provider:'nvidia'|'openai')=>Boolean(statuses.find(item=>item.provider===provider)?.configured);
+      async function verify(provider:'nvidia'|'openai'){
+        if(!configured(provider))return {configured:false,ready:false,error:'Credencial não cadastrada.'};
+        try{
+          const key=await providerSecret(provider);
+          await testProvider(provider,key,provider==='nvidia'?NVIDIA_MODEL_ID:'gpt-5.6-terra');
+          return {configured:true,ready:true,error:null};
+        }catch(error){
+          return {configured:true,ready:false,error:error instanceof HttpError?error.message:'Falha na validação do provedor.'};
+        }
+      }
+      const [nvidia,openai]=await Promise.all([verify('nvidia'),verify('openai')]);
+      return Response.json({
+        autorunEnabled:process.env.CACADORES_AI_AUTORUN==='1',
+        primaryModel:NVIDIA_MODEL_ID,
+        selection:{analysisModel:config.analysisModel,scriptModel:config.scriptModel},
+        nvidia,openai,
+        effectiveProvider:nvidia.ready?'nvidia':openai.ready?'openai-fallback':'unavailable'
+      },{headers:{'Cache-Control':'no-store'}});
+    }
     if(kind==='channel-study'){
       const input=url.searchParams.get('input')?.trim();
       if(!input||input.length>500)throw new HttpError('Informe um canal válido para coletar a evidência.',400);

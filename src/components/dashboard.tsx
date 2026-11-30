@@ -90,6 +90,10 @@ export default function Dashboard(){
    await refresh();
   }finally{setBusy('');}
  }
+ async function analyzeUniverseCompetitor(competitor:UniverseCompetitor){
+  const ok=await action({action:'channelStudy',channelInput:competitor.url},'channelStudy');
+  if(ok){setAnalysisFocusId(`channel-study:${competitor.channelId}`);setView('analysis');}
+ }
  function switchView(id:View){setView(id);setMobile(false);}
  function open(c:Channel,tab='anatomy'){setSelected(c);setDetailTab(tab);setNote('');}
  function remember(c:Channel,o?:Opportunity,decision:'approved'|'rejected'|'note'='approved'){
@@ -158,6 +162,9 @@ export default function Dashboard(){
       busy={busy}
       onImport={importUniverse}
       onRefresh={(ids)=>action({action:'universeRefresh',universeIds:ids},'universeRefresh')}
+      onIntelligence={(ids)=>action({action:'universeIntelligence',universeIds:ids},'universeIntelligence')}
+      onCurves={()=>action({action:'universeCurves'},'universeCurves')}
+      onAnatomy={analyzeUniverseCompetitor}
       onQueue={()=>action({action:'universeQueue'},'universeQueue')}
       onPriorityDiscover={discoverApprovedUniverseModels}
       operatorRequest={universeOperatorRequest}
@@ -170,9 +177,9 @@ export default function Dashboard(){
       intelligence={data.universeMarketIntelligence}
       busy={busy}
       onBack={()=>{setUniverseDnaId('');setView('universe');}}
-      onUpdateDna={()=>{if(!universeDnaCompetitor)return Promise.resolve(false);setUniverseOperatorRequest({kind:'universe-dna',ids:[universeDnaCompetitor.id],requestId:Date.now()});setUniverseDnaId('');setView('universe');return Promise.resolve(true);}}
+      onUpdateDna={()=>universeDnaCompetitor?action({action:'universeIntelligence',universeIds:[universeDnaCompetitor.id]},'universeIntelligence'):Promise.resolve(false)}
       onRefresh={()=>universeDnaCompetitor?action({action:'universeRefresh',universeIds:[universeDnaCompetitor.id]},'universeRefresh'):Promise.resolve(false)}
-      onAnalyze={()=>{if(!universeDnaCompetitor)return Promise.resolve();setUniverseOperatorRequest({kind:'channel-study',input:universeDnaCompetitor.url,requestId:Date.now()});setUniverseDnaId('');setView('universe');return Promise.resolve();}}
+      onAnalyze={()=>universeDnaCompetitor?analyzeUniverseCompetitor(universeDnaCompetitor):Promise.resolve()}
     />}
     {view==='radar'&&<>
      <div className="metrics"><div className="metric"><span className="metric-icon"><Telescope size={20}/></span><div><span>Canais no radar</span><strong>{String(data.channels.length).padStart(2,'0')}</strong></div><small>{data.mode==='demo'?'exemplos de canais':'canais encontrados'}</small></div><div className="metric"><span className="metric-icon"><ScanLine size={20}/></span><div><span>Prontos para investigar</span><strong>{String(data.channels.filter(c=>c.status==='new').length).padStart(2,'0')}</strong></div><small>aguardando análise</small></div><div className="metric"><span className="metric-icon orange"><Sparkles size={20}/></span><div><span>Lacunas mapeadas</span><strong>{String(gapCount).padStart(2,'0')}</strong></div><small>{data.mode==='demo'?'hipóteses ilustrativas':'combinações para investigar'}</small></div></div>

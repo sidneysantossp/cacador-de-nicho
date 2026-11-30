@@ -5,6 +5,7 @@ export type AutopilotReadinessInput={
  hasBrain:boolean;
  hasProductionDna:boolean;
  providers:{
+  nvidia?:boolean;
   openai:boolean;
   elevenlabs:boolean;
   voiceapi?:boolean;
@@ -67,10 +68,12 @@ export function buildAutopilotReadiness(input:AutopilotReadinessInput):Autopilot
    'Crie e salve o Production DNA do canal.'
   ),
   check(
-   'openai-provider','OpenAI','production','assisted',
-   input.providers.openai,
-   'OpenAI configurada para estratégia e roteiro.',
-   'Configure a OpenAI no cofre de providers.'
+   'ai-provider','NVIDIA Nemotron','production','assisted',
+   Boolean(input.providers.nvidia)||input.providers.openai,
+   input.providers.nvidia
+     ?'NVIDIA Nemotron configurada como principal; OpenAI permanece como fallback opcional.'
+     :'Nemotron indisponível; OpenAI configurada como contingência temporária.',
+   'Configure e valide a chave NVIDIA Nemotron no cofre de providers. A OpenAI é apenas fallback.'
   ),
   check(
    'automation-worker','Episode Automation Worker','workers','assisted',
