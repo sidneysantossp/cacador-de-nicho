@@ -17,13 +17,14 @@ type NexLevStatus={configured:boolean;status:'connected'|'needs-reauth'|'disconn
 type Payload={providers:Status[];models:readonly Model[];selection:{analysisModel:string;scriptModel:string};message?:string};
 
 export default function ProviderSettings({
-  authenticated,supabaseConfigured,environmentProviders,onSaved,onMessage
+  authenticated,supabaseConfigured,environmentProviders,onSaved,onMessage,onRequestLogin
 }:{
   authenticated:boolean;
   supabaseConfigured:boolean;
   environmentProviders:{openai:boolean;youtube:boolean};
   onSaved:()=>void;
   onMessage:(message:string)=>void;
+  onRequestLogin:()=>void;
 }){
  const [providers,setProviders]=useState<Status[]>(()=>
    ['nvidia','openai','youtube','elevenlabs','voiceapi','algrow','googleai','pexels','pixabay','unsplash','vecteezy','r2'].map(provider=>{
@@ -126,11 +127,13 @@ export default function ProviderSettings({
    <span className={`vault-state ${ready?'ready':''}`}><ShieldCheck size={16}/>{ready?'Cofre disponível':'Cofre aguardando acesso'}</span>
   </div>
 
-  {!ready&&<div className="config-gate"><KeyRound size={19}/><div><strong>{authenticated?'Supabase ainda não configurado':'Entre na operação para configurar'}</strong><p>{authenticated?'A base privada precisa estar ativa antes de receber chaves.':'As credenciais só podem ser vistas e alteradas depois do login.'}</p></div></div>}
+  {!ready&&<div className="config-gate"><KeyRound size={19}/><div><strong>{authenticated?'Supabase ainda não configurado':'Entre na operação para configurar'}</strong><p>{authenticated?'A base privada precisa estar ativa antes de receber chaves.':'O campo NVIDIA está logo abaixo. Entre na operação para liberar a inserção e salvar a chave com segurança.'}</p></div>{!authenticated&&<button className="button primary small" onClick={onRequestLogin}>Entrar e liberar campos</button>}</div>}
 
   {ready&&<div className="config-gate"><KeyRound size={19}/><div><strong>Migração segura de credenciais legadas</strong><p>Transfere as credenciais do Vault legado diretamente para o cofre local criptografado. Nenhuma chave passa pelo navegador.</p></div><button className="button primary small" disabled={Boolean(busy)} onClick={()=>void send({action:'migrateLegacy'},'migrate-legacy')}>{busy==='migrate-legacy'?'Migrando…':'Migrar credenciais legadas'}</button></div>}
 
   <div className="provider-grid">
+   <CredentialCard provider="nvidia" title="NVIDIA Nemotron · modelo principal" description="PRIORIDADE 1 — modelo principal para análise, estratégia, audiência e roteiros. OpenAI é acionada somente como contingência automática." status={nvidia} value={nvidiaKey} onChange={setNvidiaKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="nvapi-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'nvidia',key:nvidiaKey},'nvidia-save'))setNvidiaKey('');}} onTest={()=>void send({action:'test',provider:'nvidia'},'nvidia-test')} onRemove={()=>void send({action:'removeSecret',provider:'nvidia'},'nvidia-remove')}/>
+   <CredentialCard provider="openai" title="OpenAI API · segunda opção" description="PRIORIDADE 2 — fallback automático se o Nemotron falhar. O recurso específico de pesquisa web permanece disponível." status={openai} value={openaiKey} onChange={setOpenaiKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="sk-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'openai',key:openaiKey},'openai-save'))setOpenaiKey('');}} onTest={()=>void send({action:'test',provider:'openai'},'openai-test')} onRemove={()=>void send({action:'removeSecret',provider:'openai'},'openai-remove')}/>
    <NexLevCard
      status={nexlev}
      disabled={!ready}
@@ -139,8 +142,6 @@ export default function ProviderSettings({
      onValidate={()=>void sendNexLev('validate')}
      onDisconnect={()=>void sendNexLev('disconnect')}
    />
-   <CredentialCard provider="nvidia" title="NVIDIA Nemotron" description="Modelo principal para análise, estratégia, audiência e roteiros. OpenAI fica como contingência automática." status={nvidia} value={nvidiaKey} onChange={setNvidiaKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="nvapi-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'nvidia',key:nvidiaKey},'nvidia-save'))setNvidiaKey('');}} onTest={()=>void send({action:'test',provider:'nvidia'},'nvidia-test')} onRemove={()=>void send({action:'removeSecret',provider:'nvidia'},'nvidia-remove')}/>
-   <CredentialCard provider="openai" title="OpenAI API · segunda opção" description="Fallback automático se o Nemotron falhar. O recurso de pesquisa web permanece disponível." status={openai} value={openaiKey} onChange={setOpenaiKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="sk-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'openai',key:openaiKey},'openai-save'))setOpenaiKey('');}} onTest={()=>void send({action:'test',provider:'openai'},'openai-test')} onRemove={()=>void send({action:'removeSecret',provider:'openai'},'openai-remove')}/>
    <CredentialCard provider="youtube" title="YouTube Data API" description="Descoberta e estatísticas públicas dos canais." status={youtube} value={youtubeKey} onChange={setYoutubeKey} disabled={!ready} busy={busy} icon={<Play size={20}/>} placeholder="AIza…" onSave={async()=>{if(await send({action:'saveSecret',provider:'youtube',key:youtubeKey},'youtube-save'))setYoutubeKey('');}} onTest={()=>void send({action:'test',provider:'youtube'},'youtube-test')} onRemove={()=>void send({action:'removeSecret',provider:'youtube'},'youtube-remove')}/>
    <CredentialCard provider="elevenlabs" title="ElevenLabs" description="Narração e vozes do Voice Engine. Cole a chave secreta completa criada pela ElevenLabs; ela deve começar com sk_. Não use o API Key ID. Permissões mínimas: Text to Speech: Access + Voices: Read." status={elevenlabs} value={elevenlabsKey} onChange={setElevenlabsKey} disabled={!ready} busy={busy} icon={<Mic2 size={20}/>} placeholder="sk_…" minLength={8} onSave={async()=>{if(!elevenlabsKey.trim().startsWith('sk_')){onMessage('A chave da ElevenLabs precisa começar com sk_. O API Key ID não funciona como credencial.');return;}if(await send({action:'saveSecret',provider:'elevenlabs',key:elevenlabsKey},'elevenlabs-save'))setElevenlabsKey('');}} onTest={()=>void send({action:'test',provider:'elevenlabs'},'elevenlabs-test')} onRemove={()=>void send({action:'removeSecret',provider:'elevenlabs'},'elevenlabs-remove')}/>
    <VoiceApiCard
@@ -266,9 +267,9 @@ function CredentialCard({
  onSave:()=>void;onTest:()=>void;onRemove:()=>void
 }){
  const prefix=provider;
- return <article className="credential-card">
+ return <article id={provider==='nvidia'?'nvidia-api-configuration':undefined} className={`credential-card ${provider==='nvidia'?'primary-ai-provider':''}`}>
   <div className="credential-head"><span className={`integration-icon ${prefix}`}>{icon}</span><div><h3>{title}</h3><p>{description}</p></div><span className={`tag ${status.configured?'green':''}`}>{status.configured?(status.last4?`Chave salva · ••••${status.last4}`:'Chave salva'):'Pendente'}</span></div>
-  <label>Chave privada<input type="password" autoComplete="new-password" spellCheck={false} placeholder={status.configured?'Cole uma nova chave para substituir':placeholder} value={value} disabled={disabled} onChange={event=>onChange(event.target.value)}/></label>
+  <label>{provider==='nvidia'?'Chave da API NVIDIA Nemotron':'Chave privada'}<input id={provider==='nvidia'?'nvidia-api-key':undefined} type="password" autoComplete="new-password" spellCheck={false} aria-label={provider==='nvidia'?'Chave da API NVIDIA Nemotron':`Chave privada ${title}`} placeholder={status.configured?'Cole uma nova chave para substituir':placeholder} value={value} disabled={disabled} onChange={event=>onChange(event.target.value)}/></label>
   <p className="credential-note">{status.source==='vault'?'Cifrada no Supabase Vault. Use “Testar conexão” para validar acesso e quota.':status.source==='environment'?'Definida no ambiente de hospedagem. Use “Testar conexão” para validar acesso e quota.':'O valor nunca retorna para o navegador.'}</p>
   <div className="credential-actions"><button className="button primary small" disabled={disabled||value.trim().length<minLength||!!busy} onClick={onSave}>{busy===`${prefix}-save`?'Validando…':'Validar e salvar'}</button><button className="button subtle small" disabled={disabled||!status.configured||!!busy} onClick={onTest}>{busy===`${prefix}-test`?'Testando…':'Testar conexão'}</button>{(status.source==='vault'||status.source==='local-encrypted-db')&&<button className="icon-button danger" aria-label={`Remover chave ${title}`} disabled={!!busy} onClick={onRemove}><Trash2 size={17}/></button>}</div>
  </article>;
