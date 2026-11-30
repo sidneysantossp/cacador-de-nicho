@@ -127,8 +127,8 @@ function CompetitorCard({
 
     <div className="universe-card-actions">
       {competitor.dna&&<button className="button subtle small" onClick={()=>onOpenDna(competitor)}><BrainCircuit size={14}/>Ver DNA</button>}
-      <button className="button subtle small" disabled={!!busy||operatorBusy} onClick={()=>void onIntelligence([competitor.id])}><Sparkles size={14}/>{competitor.dna?'Atualizar DNA via Operator':'Gerar DNA via Operator'}</button>
-      <button className="button subtle small" disabled={!!busy||operatorBusy} onClick={()=>void onAnatomy(competitor)}><BrainCircuit size={14}/>Anatomia via Operator</button>
+      <button className="button subtle small" disabled={!!busy} onClick={()=>void onIntelligence([competitor.id])}><Sparkles size={14}/>{competitor.dna?'Atualizar DNA':'Gerar DNA'}</button>
+      <button className="button subtle small" disabled={!!busy} onClick={()=>void onAnatomy(competitor)}><BrainCircuit size={14}/>Anatomia com Nemotron</button>
       <button className="button subtle small" disabled={!!busy} onClick={()=>void onRefresh([competitor.id])}><RefreshCw size={14}/>Atualizar</button>
       <a className="button subtle small" href={competitor.url} target="_blank" rel="noreferrer">YouTube <ArrowUpRight size={14}/></a>
     </div>
@@ -190,10 +190,13 @@ export default function CompetitorUniverse({
   busy,
   onImport,
   onRefresh,
+  onIntelligence,
+  onCurves,
   intelligence,
   queue,
   onQueue,
   onPriorityDiscover,
+  onAnatomy,
   onOpenDna,
   operatorRequest,
   onOperatorRequestHandled,
@@ -206,10 +209,13 @@ export default function CompetitorUniverse({
   busy:string;
   onImport:(inputs:string[])=>Promise<void>;
   onRefresh:(ids:string[])=>Promise<boolean|undefined>;
+  onIntelligence:(ids:string[])=>Promise<boolean|undefined>;
+  onCurves:()=>Promise<boolean|undefined>;
   intelligence?:UniverseMarketIntelligence|null;
   queue?:UniverseImportQueueSummary|null;
   onQueue:()=>Promise<boolean|undefined>;
   onPriorityDiscover:(modelIds?:string[])=>Promise<boolean|undefined>;
+  onAnatomy:(competitor:UniverseCompetitor)=>Promise<void>;
   onOpenDna:(competitor:UniverseCompetitor)=>void;
   operatorRequest?:{kind:UniverseOperatorKind;ids?:string[];input?:string;requestId:number}|null;
   onOperatorRequestHandled?:()=>void;
@@ -336,8 +342,8 @@ export default function CompetitorUniverse({
       <div className="universe-hero-actions">
         <button className="button primary" disabled={mode==='demo'||!!busy} onClick={()=>void onPriorityDiscover()}><Search size={16}/>{busy==='universePriorityDiscover'?'Pesquisando…':'Pesquisar modelos aprovados'}</button>
         <button className="button subtle" disabled={mode==='demo'||!!busy||!strategicCompetitors.length} onClick={()=>void onRefresh([])}><RefreshCw size={16}/>{busy==='universeRefresh'?'Atualizando…':'Atualizar escopo'}</button>
-        <button className="button subtle" disabled={mode==='demo'||!!busy||operatorBusy||!strategicCompetitors.length||dnaPending===0} onClick={()=>void prepareOperatorAnalysis('universe-dna')}><Sparkles size={16}/>{operatorBusy?'Preparando…':dnaPending===0?'DNA completo':'Operator Analysis · Gerar DNA'}</button>
-        <button className="button subtle" disabled={mode==='demo'||!!busy||operatorBusy||dnaReady<2} onClick={()=>void prepareOperatorAnalysis('universe-market')}><Layers3 size={16}/>{operatorBusy?'Preparando…':'Operator Analysis · Extrair curvas'}</button>
+        <button className="button subtle" disabled={mode==='demo'||!!busy||!strategicCompetitors.length||dnaPending===0} onClick={()=>void onIntelligence([])}><Sparkles size={16}/>{busy==='universeIntelligence'?'Gerando DNA…':dnaPending===0?'DNA completo':'Gerar Channel DNA com Nemotron'}</button>
+        <button className="button subtle" disabled={mode==='demo'||!!busy||dnaReady<2} onClick={()=>void onCurves()}><Layers3 size={16}/>{busy==='universeCurves'?'Extraindo…':'Extrair curvas com Nemotron'}</button>
         <button className="button subtle" disabled={mode==='demo'||!!busy} onClick={()=>setShowImport(true)}><FileUp size={16}/>Importar manualmente</button>
       </div>
     </section>
@@ -384,8 +390,8 @@ export default function CompetitorUniverse({
           <h3>{dnaReady} de {strategicCompetitors.length} concorrentes com DNA persistido</h3>
           <p>{dnaPending} pendente(s) · lotes de até 5 · gaps em investigação + cobertura de clusters + sinais fortes</p>
         </div>
-        <button className="button primary small" disabled={mode==='demo'||!!busy||operatorBusy||dnaPending===0} onClick={()=>void prepareOperatorAnalysis('universe-dna')}>
-          <Sparkles size={15}/>{operatorBusy?'Preparando…':dnaPending===0?'DNA concluído':'Operator Analysis · Gerar próximo lote'}
+        <button className="button primary small" disabled={mode==='demo'||!!busy||dnaPending===0} onClick={()=>void onIntelligence([])}>
+          <Sparkles size={15}/>{busy==='universeIntelligence'?'Gerando…':dnaPending===0?'DNA concluído':'Gerar próximo lote com Nemotron'}
         </button>
       </div>
       <div className="universe-bootstrap-bar"><span style={{width:`${dnaProgressPct}%`}}/></div>
@@ -437,7 +443,7 @@ export default function CompetitorUniverse({
         <div><span className="eyebrow">CLUSTER</span><h2>{name}</h2></div>
         <p>{items.length} canal(is) · {items.filter(item=>item.signals.length).length} com sinal · {items.filter(item=>item.status==='breakout').length} breakout</p>
       </div>
-      <div className="universe-grid">{items.map(item=><CompetitorCard key={item.id} competitor={item} busy={busy} operatorBusy={operatorBusy} onRefresh={onRefresh} onAnatomy={async(competitor)=>{await prepareOperatorAnalysis('channel-study',undefined,competitor.url);}} onIntelligence={async(ids)=>{await prepareOperatorAnalysis('universe-dna',ids);return true;}} onOpenDna={onOpenDna}/>)}</div>
+      <div className="universe-grid">{items.map(item=><CompetitorCard key={item.id} competitor={item} busy={busy} operatorBusy={operatorBusy} onRefresh={onRefresh} onAnatomy={onAnatomy} onIntelligence={onIntelligence} onOpenDna={onOpenDna}/>)}</div>
     </section>)}
 
     </>}

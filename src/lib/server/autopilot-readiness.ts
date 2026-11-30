@@ -59,6 +59,7 @@ export async function loadAutopilotReadiness(channelId:string):Promise<Autopilot
   hasBrain:Boolean(brain),
   hasProductionDna:Boolean(dna),
   providers:{
+   nvidia:Boolean(providerMap.get('nvidia')),
    openai:Boolean(providerMap.get('openai')),
    elevenlabs:Boolean(providerMap.get('elevenlabs')),
    voiceapi:Boolean(providerMap.get('voiceapi')),

@@ -365,7 +365,7 @@ test('Autopilot readiness blocks each capability at its own prerequisite layer',
   assert.equal(result.closedLoopReady,false);
   assert.equal(result.autonomousReady,false);
   assert.ok(result.checks.some(check=>check.code==='channel-brain'&&check.status==='blocker'));
-  assert.ok(result.checks.some(check=>check.code==='openai-provider'&&check.status==='blocker'));
+  assert.ok(result.checks.some(check=>check.code==='ai-provider'&&check.status==='blocker'));
   assert.ok(result.checks.some(check=>check.code==='elevenlabs-provider'&&check.status==='blocker'));
 
   assert.ok(result.checks.some(check=>check.code==='youtube-scopes'&&check.status==='blocker'));
@@ -421,4 +421,22 @@ test('Algrow satisfies the autonomous voice-provider prerequisite',()=>{
   const result=buildAutopilotReadiness(input);
   assert.equal(result.productionAutonomousReady,true);
   assert.ok(result.checks.some(check=>check.code==='elevenlabs-provider'&&check.status==='pass'));
+});
+
+
+test('Nemotron satisfies the Autopilot AI provider gate without requiring OpenAI',()=>{
+  const result=buildAutopilotReadiness({
+    channelId:'11111111-1111-4111-8111-111111111111',
+    hasBrain:true,hasProductionDna:true,
+    providers:{nvidia:true,openai:false,elevenlabs:true},
+    workers:{automation:true,learningLoop:true},
+    youtube:{oauthConfigured:true,connected:true,scopes:[
+      'https://www.googleapis.com/auth/youtube.upload',
+      'https://www.googleapis.com/auth/youtube.readonly',
+      'https://www.googleapis.com/auth/yt-analytics.readonly'
+    ]},
+    operations:{automaticAcceptanceInLast24Hours:false,activeEpisodeAutomation:false,activeLearningLoop:false}
+  });
+  assert.equal(result.assistedReady,true);
+  assert.ok(result.checks.some(check=>check.code==='ai-provider'&&check.status==='pass'&&check.label==='NVIDIA Nemotron'));
 });
