@@ -79,3 +79,16 @@ test('Universe DNA and market buttons use the authenticated Operator Analysis ha
   assert.doesNotMatch(dashboard,/action:\s*'universeIntelligence'/);
   assert.doesNotMatch(dashboard,/action:\s*'universeCurves'/);
 });
+
+
+test('Universe Channel Anatomy is handed to authenticated Operator Analysis instead of provider AI',()=>{
+  const component=readFileSync('src/components/competitor-universe.tsx','utf8');
+  const dashboard=readFileSync('src/components/dashboard.tsx','utf8');
+  assert.match(component,/kind==='channel-study'/);
+  assert.match(component,/action:'import-channel-study'/);
+  assert.match(component,/api\/operator-analysis\?/);
+  assert.match(component,/Anatomia via Operator/);
+  assert.doesNotMatch(component,/onAnalyze=\{onAnalyze\}/);
+  assert.doesNotMatch(dashboard,/analyzeUniverseCompetitor/);
+  assert.match(dashboard,/kind:'channel-study',input:universeDnaCompetitor\.url/);
+});

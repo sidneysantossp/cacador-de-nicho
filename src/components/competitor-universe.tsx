@@ -62,7 +62,7 @@ function CompetitorCard({
   busy,
   operatorBusy,
   onRefresh,
-  onAnalyze,
+  onAnatomy,
   onIntelligence,
   onOpenDna
 }:{
@@ -70,7 +70,7 @@ function CompetitorCard({
   busy:string;
   operatorBusy:boolean;
   onRefresh:(ids:string[])=>Promise<boolean|undefined>;
-  onAnalyze:(competitor:UniverseCompetitor)=>Promise<void>;
+  onAnatomy:(competitor:UniverseCompetitor)=>Promise<void>;
   onIntelligence:(ids:string[])=>Promise<boolean|undefined>;
   onOpenDna:(competitor:UniverseCompetitor)=>void;
 }){
@@ -128,14 +128,14 @@ function CompetitorCard({
     <div className="universe-card-actions">
       {competitor.dna&&<button className="button subtle small" onClick={()=>onOpenDna(competitor)}><BrainCircuit size={14}/>Ver DNA</button>}
       <button className="button subtle small" disabled={!!busy||operatorBusy} onClick={()=>void onIntelligence([competitor.id])}><Sparkles size={14}/>{competitor.dna?'Atualizar DNA via Operator':'Gerar DNA via Operator'}</button>
-      <button className="button subtle small" disabled={!!busy} onClick={()=>void onAnalyze(competitor)}><BrainCircuit size={14}/>Anatomia</button>
+      <button className="button subtle small" disabled={!!busy||operatorBusy} onClick={()=>void onAnatomy(competitor)}><BrainCircuit size={14}/>Anatomia via Operator</button>
       <button className="button subtle small" disabled={!!busy} onClick={()=>void onRefresh([competitor.id])}><RefreshCw size={14}/>Atualizar</button>
       <a className="button subtle small" href={competitor.url} target="_blank" rel="noreferrer">YouTube <ArrowUpRight size={14}/></a>
     </div>
   </article>;
 }
 
-type UniverseOperatorKind='universe-dna'|'universe-market';
+type UniverseOperatorKind='universe-dna'|'universe-market'|'channel-study';
 type UniverseOperatorFlow={
   kind:UniverseOperatorKind;
   context:Record<string,unknown>;
@@ -146,6 +146,18 @@ type UniverseOperatorFlow={
 };
 
 function universeOperatorPrompt(kind:UniverseOperatorKind,context:Record<string,unknown>){
+  if(kind==='channel-study')return [
+    'Você está executando ChatGPT Operator Analysis para a Anatomia de Canal do Competitor Universe.',
+    'Use somente evidências públicas coletadas no contexto: identificação e descrição do canal, vídeos de maior alcance, vídeos long-form recentes de menor desempenho, datas, visualizações, duração, métricas, sequências e comentários quando existirem.',
+    'Não afirme ter assistido aos vídeos, ouvido áudio, lido roteiros ou inspecionado thumbnails. Não infira CTR, retenção, RPM, receita, originalidade, causalidade ou demanda fora da amostra.',
+    'Compare os vídeos de maior alcance com a amostra explicitamente identificada de vídeos long-form recentes de menor desempenho. Separe padrões recorrentes de outliers. Use comentários somente quando estiverem presentes; ausência de comentários não significa ausência de demanda.',
+    'Produza três objetos: nicheProfile, anatomy e thumbnailAnalysis.',
+    'nicheProfile: primaryNiche, subniche, audienceIntent, coreTopics (3–10), anchorTerms (4–12), excludedAdjacentTopics (0–12), searchQueries (2–5 em INGLÊS, focadas no mesmo nicho/subnicho) e formatSignature.',
+    'anatomy: executiveSummary; viralPatterns (3–10); titlePatterns (2–8); topicClusters (2–8); formatPatterns (2–8); commentSignals (0–10); audienceQuestions (0–10); repeatableMechanisms (2–10); oneOffRisks (0–8); contentGaps (0–10); productionNotes (0–10); commentDemand com requestedTopics, repeatedQuestions, confusionPoints, emotionalTriggers e objectionsAndDebates (cada lista 0–10); topicGenome com winningEntities, recurringAngles e curiosityMechanisms (cada lista 0–12), titleTokens (0–16) e underperformingContrasts (0–12); sustainability com score 0–100, classification fragile|emerging|repeatable, rationale, supportingSignals e riskSignals (0–10); sequenceInsights (0–10); weakVideoContrasts (0–10); limitations (1–12).',
+    'thumbnailAnalysis: inspected, hitPatterns, weakPatterns, visualContrasts, compositionPatterns, textUsage, recurringSubjects, visualHooks, consistencySignals e limitations. Como o contexto não contém imagens efetivamente inspecionadas, use inspected=false, listas visuais vazias e registre que thumbnails não foram examinadas visualmente.',
+    'Explique conclusões em português. Não invente vídeos, métricas, comentários ou padrões. Quando a amostra for pequena ou desigual, reduza a confiança e registre a limitação.',
+    'Responda SOMENTE com JSON válido contendo nicheProfile, anatomy e thumbnailAnalysis conforme os campos e limites descritos acima. Sem Markdown ou texto fora do JSON.'
+  ].join('\n');
   const instructions=kind==='universe-dna'?[
     'Você está executando ChatGPT Operator Analysis para o Competitor Universe.',
     'Analise somente os metadados públicos fornecidos: descrição, títulos, datas, duração, visualizações, sinais e métricas do snapshot.',
@@ -178,14 +190,14 @@ export default function CompetitorUniverse({
   busy,
   onImport,
   onRefresh,
-  onAnalyze,
   intelligence,
   queue,
   onQueue,
   onPriorityDiscover,
   onOpenDna,
   operatorRequest,
-  onOperatorRequestHandled
+  onOperatorRequestHandled,
+  onChannelStudyImported
 }:{
   competitors:UniverseCompetitor[];
   priorityModels:PriorityContentModel[];
@@ -194,14 +206,14 @@ export default function CompetitorUniverse({
   busy:string;
   onImport:(inputs:string[])=>Promise<void>;
   onRefresh:(ids:string[])=>Promise<boolean|undefined>;
-  onAnalyze:(competitor:UniverseCompetitor)=>Promise<void>;
   intelligence?:UniverseMarketIntelligence|null;
   queue?:UniverseImportQueueSummary|null;
   onQueue:()=>Promise<boolean|undefined>;
   onPriorityDiscover:(modelIds?:string[])=>Promise<boolean|undefined>;
   onOpenDna:(competitor:UniverseCompetitor)=>void;
-  operatorRequest?:{kind:UniverseOperatorKind;ids?:string[];requestId:number}|null;
+  operatorRequest?:{kind:UniverseOperatorKind;ids?:string[];input?:string;requestId:number}|null;
   onOperatorRequestHandled?:()=>void;
+  onChannelStudyImported:(studyId:string)=>Promise<void>;
 }){
   const [query,setQuery]=useState('');
   const [cluster,setCluster]=useState('Todos');
@@ -212,11 +224,12 @@ export default function CompetitorUniverse({
   const [section,setSection]=useState<'competitors'|'curves'|'gaps'>('competitors');
   const [operatorFlow,setOperatorFlow]=useState<UniverseOperatorFlow|null>(null);
   const [operatorBusy,setOperatorBusy]=useState(false);
-  const prepareOperatorAnalysis=useCallback(async(kind:UniverseOperatorKind,ids?:string[])=>{
+  const prepareOperatorAnalysis=useCallback(async(kind:UniverseOperatorKind,ids?:string[],input?:string)=>{
     setOperatorBusy(true);
     try{
       const query=new URLSearchParams({kind});
       if(ids?.length)query.set('ids',ids.join(','));
+      if(input)query.set('input',input);
       const response=await fetch(`/api/operator-analysis?${query.toString()}`,{cache:'no-store'});
       const payload=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(payload.message??'Não foi possível preparar o contexto do Operator Analysis.');
@@ -229,7 +242,7 @@ export default function CompetitorUniverse({
 
   useEffect(()=>{
     if(!operatorRequest)return;
-    void prepareOperatorAnalysis(operatorRequest.kind,operatorRequest.ids);
+    void prepareOperatorAnalysis(operatorRequest.kind,operatorRequest.ids,operatorRequest.input);
     onOperatorRequestHandled?.();
   },[operatorRequest,prepareOperatorAnalysis,onOperatorRequestHandled]);
 
@@ -254,7 +267,9 @@ export default function CompetitorUniverse({
     }
     const body=operatorFlow.kind==='universe-dna'
       ?{...parsed,action:'import-universe-dna'}
-      :{action:'import-universe-market',snapshot:operatorFlow.context.snapshot,raw:parsed.raw};
+      :operatorFlow.kind==='universe-market'
+        ?{action:'import-universe-market',snapshot:operatorFlow.context.snapshot,raw:parsed.raw}
+        :{action:'import-channel-study',contextId:operatorFlow.context.id,expectedCreatedAt:operatorFlow.context.createdAt,nicheProfile:parsed.nicheProfile,anatomy:parsed.anatomy,thumbnailAnalysis:parsed.thumbnailAnalysis};
     setOperatorBusy(true);
     try{
       const response=await fetch('/api/operator-analysis',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -262,7 +277,13 @@ export default function CompetitorUniverse({
       if(!response.ok)throw new Error(result.message??'O servidor recusou a importação.');
       setOperatorFlow(null);
       window.alert(result.message??'Operator Analysis importado e validado.');
-      await onRefresh([]);
+      if(operatorFlow.kind==='channel-study'){
+        const studyId=String((result.study as {id?:string}|undefined)?.id??'');
+        if(!studyId)throw new Error('O servidor não retornou o identificador do Channel Study salvo.');
+        await onChannelStudyImported(studyId);
+      }else{
+        await onRefresh([]);
+      }
     }catch(error){
       setOperatorFlow(current=>current?{...current,error:error instanceof Error?error.message:'Falha ao importar resultado.'}:current);
     }finally{setOperatorBusy(false);}
@@ -416,7 +437,7 @@ export default function CompetitorUniverse({
         <div><span className="eyebrow">CLUSTER</span><h2>{name}</h2></div>
         <p>{items.length} canal(is) · {items.filter(item=>item.signals.length).length} com sinal · {items.filter(item=>item.status==='breakout').length} breakout</p>
       </div>
-      <div className="universe-grid">{items.map(item=><CompetitorCard key={item.id} competitor={item} busy={busy} operatorBusy={operatorBusy} onRefresh={onRefresh} onAnalyze={onAnalyze} onIntelligence={async(ids)=>{await prepareOperatorAnalysis('universe-dna',ids);return true;}} onOpenDna={onOpenDna}/>)}</div>
+      <div className="universe-grid">{items.map(item=><CompetitorCard key={item.id} competitor={item} busy={busy} operatorBusy={operatorBusy} onRefresh={onRefresh} onAnatomy={async(competitor)=>{await prepareOperatorAnalysis('channel-study',undefined,competitor.url);}} onIntelligence={async(ids)=>{await prepareOperatorAnalysis('universe-dna',ids);return true;}} onOpenDna={onOpenDna}/>)}</div>
     </section>)}
 
     </>}
@@ -458,14 +479,14 @@ export default function CompetitorUniverse({
       <section className="universe-import-panel universe-operator-panel">
         <button className="universe-import-close" onClick={()=>setOperatorFlow(null)} aria-label="Fechar"><X size={18}/></button>
         <span className="eyebrow">CHATGPT OPERATOR ANALYSIS</span>
-        <h2>{operatorFlow.kind==='universe-dna'?'Channel DNA · análise assistida':'Market Intelligence · curvas e gaps'}</h2>
-        <p>{operatorFlow.kind==='universe-dna'?'Copie as instruções e os dados do lote, execute a análise no ChatGPT e cole abaixo o JSON retornado. O snapshot será validado antes de salvar cada DNA.':'Copie o contexto dos concorrentes e das DNAs. Depois de analisar curvas e gaps no ChatGPT, cole o objeto raw abaixo. O servidor recalcula classificações e revalida evidências contra o snapshot.'}</p>
+        <h2>{operatorFlow.kind==='universe-dna'?'Channel DNA · análise assistida':operatorFlow.kind==='universe-market'?'Market Intelligence · curvas e gaps':'Anatomia de Canal · análise assistida'}</h2>
+        <p>{operatorFlow.kind==='universe-dna'?'Copie as instruções e os dados do lote, execute a análise no ChatGPT e cole abaixo o JSON retornado. O snapshot será validado antes de salvar cada DNA.':operatorFlow.kind==='universe-market'?'Copie o contexto dos concorrentes e das DNAs. Depois de analisar curvas e gaps no ChatGPT, cole o objeto raw abaixo. O servidor recalcula classificações e revalida evidências contra o snapshot.':'Copie as evidências públicas coletadas do canal, execute a análise no ChatGPT e cole o JSON com nicheProfile, anatomy e thumbnailAnalysis. A coleta será validada antes de salvar o estudo.'}</p>
         <div className="universe-operator-actions">
           <button className="button primary" onClick={()=>void copyOperatorPrompt()}><FileUp size={15}/>{operatorFlow.copied?'Contexto copiado':'Copiar instruções + contexto'}</button>
-          <span>{operatorFlow.kind==='universe-dna'?`${Array.isArray(operatorFlow.context.selected)?operatorFlow.context.selected.length:0} canal(is) neste lote`:`${Array.isArray(operatorFlow.context.competitors)?operatorFlow.context.competitors.length:0} concorrentes no snapshot`}</span>
+          <span>{operatorFlow.kind==='universe-dna'?`${Array.isArray(operatorFlow.context.selected)?operatorFlow.context.selected.length:0} canal(is) neste lote`:operatorFlow.kind==='universe-market'?`${Array.isArray(operatorFlow.context.competitors)?operatorFlow.context.competitors.length:0} concorrentes no snapshot`:'Evidência pública coletada'}</span>
         </div>
         <label className="universe-operator-label">INSTRUÇÕES E CONTEXTO PARA O CHATGPT<textarea readOnly value={operatorFlow.prompt}/></label>
-        <label className="universe-operator-label">RESULTADO JSON DO OPERATOR ANALYSIS<textarea value={operatorFlow.output} onChange={event=>setOperatorFlow(current=>current?{...current,output:event.target.value,error:''}:current)} placeholder={operatorFlow.kind==='universe-dna'?'Cole aqui {"items":[{"expectedLastMonitoredAt":"...","dna":{...}}]}':'Cole aqui {"raw":{"curves":[...],"gaps":[...],"limitations":[]}}'}/></label>
+        <label className="universe-operator-label">RESULTADO JSON DO OPERATOR ANALYSIS<textarea value={operatorFlow.output} onChange={event=>setOperatorFlow(current=>current?{...current,output:event.target.value,error:''}:current)} placeholder={operatorFlow.kind==='universe-dna'?'Cole aqui {"items":[{"expectedLastMonitoredAt":"...","dna":{...}}]}':operatorFlow.kind==='universe-market'?'Cole aqui {"raw":{"curves":[...],"gaps":[...],"limitations":[]}}':'Cole aqui {"nicheProfile":{...},"anatomy":{...},"thumbnailAnalysis":{...}}'}/></label>
         {operatorFlow.error&&<p className="universe-operator-error">{operatorFlow.error}</p>}
         <div className="universe-import-actions">
           <button className="button subtle" onClick={()=>setOperatorFlow(null)}>Fechar</button>
