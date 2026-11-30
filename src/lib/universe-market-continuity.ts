@@ -7,8 +7,8 @@ import {
   universeKey
 } from './universe-market';
 
-function gapKey(gap:Pick<UniverseGap,'title'|'targetSpace'>){
-  return universeKey(gap.targetSpace||gap.title);
+function marketGapIdentityKeys(gap:Pick<UniverseGap,'title'|'targetSpace'>){
+  return [...new Set([universeKey(gap.targetSpace),universeKey(gap.title)])];
 }
 
 export function preserveUniverseMarketContinuity(
@@ -21,7 +21,7 @@ export function preserveUniverseMarketContinuity(
   const validIds=new Set(withDna.map(item=>item.channelId));
   const curves=[...current.curves];
   const gaps=[...current.gaps];
-  const gapKeys=new Set(gaps.map(gapKey));
+  const seenGapKeys=new Set(gaps.flatMap(marketGapIdentityKeys));
   const sourceIds=new Set(current.sourceCompetitorIds);
   let carried=0;
 
@@ -32,8 +32,8 @@ export function preserveUniverseMarketContinuity(
       const priorGap=previous.gaps.find(item=>item.id===opportunity.gapId);
       const priorCurve=previous.curves.find(item=>item.id===opportunity.curveId);
       if(!priorGap||!priorCurve)continue;
-      const key=gapKey(priorGap);
-      if(gapKeys.has(key))continue;
+      const identityKeys=marketGapIdentityKeys(priorGap);
+      if(identityKeys.some(key=>seenGapKeys.has(key)))continue;
 
       const support=[...new Set(priorCurve.supportingChannelIds.filter(id=>validIds.has(id)))];
       let curve=curves.find(item=>item.id===priorCurve.id);
@@ -61,7 +61,7 @@ export function preserveUniverseMarketContinuity(
           ...priorGap.demandEvidence.filter(item=>!item.startsWith('Continuidade do Market:'))
         ].slice(0,8)
       });
-      gapKeys.add(key);
+      for(const key of identityKeys)seenGapKeys.add(key);
       carried++;
       for(const id of [...support,...resolved.channelIds])sourceIds.add(id);
     }

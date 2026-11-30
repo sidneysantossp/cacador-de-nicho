@@ -1459,3 +1459,49 @@ test('deterministic revalidation removes stale resolver evidence that no longer 
   assert.equal(evidence.some(item=>item.startsWith('Sugestão da IA validada em Valid Channel')),true);
   assert.equal(evidence.includes('Contexto editorial fornecido originalmente pela análise.'),true);
 });
+
+
+test('deep-sea target evidence does not absorb generic ocean-engineering titles',()=>{
+  const engineering=competitor('ocean-engineering-only','Engineering');
+  engineering.recentUploads=[{
+    id:'e1',title:'How Japan Conquered the Sea — 3 Giant Engineering Mega Projects',publishedAt:'2026-11-21T13:00:06Z',views:34474,duration:'PT1H7M',thumbnail:'',url:''
+  }];
+  const deepSea=competitor('deep-sea-documentary','Science');
+  deepSea.recentUploads=[{
+    id:'d1',title:'Giants of the Deep Sea [4K]',publishedAt:'2026-04-05T18:01:08Z',views:118464,duration:'PT32M',thumbnail:'',url:''
+  }];
+  const gap={
+    title:'The Deep-Sea Mysteries Hidden Beneath the Ocean',
+    targetSpace:'Deep-Sea Ecosystems and Marine Biodiversity',
+    targetKeywords:['deep sea','abyssal organisms','marine biodiversity','hydrothermal vent ecosystems','ocean trench life'],
+    changedVariable:'Deep-sea ecosystems',
+    firstTests:['What Lives in the Deepest Parts of the Ocean?']
+  };
+  const resolved=resolveUniverseGapEvidence([engineering,deepSea],gap,[]);
+  assert.deepEqual(resolved.channelIds,['deep-sea-documentary']);
+});
+
+test('market continuity does not carry a duplicate when an existing gap target is refined',()=>{
+  const supportA=competitor('refine-support-a','Science');
+  const supportB=competitor('refine-support-b','Science');
+  const supportC=competitor('refine-support-c','Science');
+  const targetA=competitor('refine-target-a','Science');
+  targetA.recentUploads=[{id:'a1',title:'Deep Sea Ecosystems of the Abyss',publishedAt:'2026-11-20T00:00:00Z',views:100000,duration:'PT12M',thumbnail:'',url:''}];
+  const targetB=competitor('refine-target-b','Science');
+  targetB.recentUploads=[{id:'b1',title:'Deep Sea Life Around Hydrothermal Vents',publishedAt:'2026-11-21T00:00:00Z',views:90000,duration:'PT12M',thumbnail:'',url:''}];
+  const curve={id:'curve:deep-sea',key:'deep-sea',name:'Deep-Sea Documentary Curve',thesis:'T',mechanismSteps:['A','B','C'],supportingChannelIds:[supportA.channelId,supportB.channelId,supportC.channelId],independentCreators:3,classification:'structural' as const,clusters:['Science'],evidence:['E'],counterEvidence:[],recurringTitlePatterns:[],transferableVariables:['Domain'],limitations:['Metadata only']};
+  const title='The Deep-Sea Mysteries Hidden Beneath the Ocean';
+  const current:UniverseMarketIntelligence={
+    kind:'universe-market-intelligence',id:'universe-market-intelligence:latest',generatedAt:'2026-11-30T03:00:00Z',sourceCompetitorIds:[],dnaCount:5,curves:[curve],gaps:[{
+      id:'gap:refined',curveId:curve.id,title,targetSpace:'Deep-Sea Ecosystems and Marine Biodiversity',targetKeywords:['deep sea','marine biodiversity','abyssal organisms'],preservedMechanism:'Question-led documentary',changedVariable:'Deep-sea domain',demandStatus:'partial',targetEvidenceChannelIds:[targetA.channelId],demandEvidence:['Current, refined evidence'],sampleSaturation:'low',rationale:'Refined target description.',risks:[],firstTests:['Test A','Test B','Test C']
+    }],limitations:[]
+  };
+  const previous:UniverseMarketIntelligence={
+    ...current,id:'universe-market-intelligence:previous',generatedAt:'2026-11-29T03:00:00Z',gaps:[{
+      id:'gap:prior',curveId:curve.id,title,targetSpace:'Deep Sea Ecosystems and Unexplored Ocean Environments',targetKeywords:['deep sea','ocean ecosystems','marine life'],preservedMechanism:'Question-led documentary',changedVariable:'Deep-sea domain',demandStatus:'observed',targetEvidenceChannelIds:[targetA.channelId,targetB.channelId],demandEvidence:['Prior evidence'],sampleSaturation:'low',rationale:'Prior target description.',risks:[],firstTests:['Test A','Test B','Test C']
+    }]
+  };
+  const merged=preserveUniverseMarketContinuity(current,[previous],[supportA,supportB,supportC,targetA,targetB]);
+  assert.equal(merged.gaps.length,1);
+  assert.equal(merged.gaps[0].id,'gap:refined');
+});

@@ -294,7 +294,7 @@ function universeGapText(gap:UniverseGapDescriptor){
 
 const GAP_EVIDENCE_WEAK_DOMAIN_ANCHORS=new Set([
   'abandoned','building','coastal','detail','domestic','flood','historic','household','infrastructure',
-  'medical','ocean','object','station','urban'
+  'medical','ocean','sea','object','station','urban'
 ]);
 
 function strongGapDomainAnchors(anchors:string[]){
