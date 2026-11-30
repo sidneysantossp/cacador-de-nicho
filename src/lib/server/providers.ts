@@ -258,17 +258,38 @@ export async function providerStatuses(){
 
 export async function testProvider(provider:Provider,key:string,model='gpt-5.6-terra'){
   if(provider==='nvidia'){
-    let completion;
+    let response:Response;
     try{
-      completion=await new OpenAI({apiKey:key,baseURL:'https://integrate.api.nvidia.com/v1',timeout:30000,maxRetries:0}).chat.completions.create({
-        model:'nvidia/nemotron-3.5-lightning-30b-a3b',
-        messages:[{role:'user',content:'Reply with exactly: NEMOTRON_CONNECTION_OK'}],
-        max_tokens:48,temperature:0.1,stream:false,
-        extra_body:{chat_template_kwargs:{enable_thinking:false}}
-      } as never);
-    }catch{throw new HttpError('A NVIDIA não autenticou ou não concluiu a inferência do Nemotron. Confira a chave e o acesso ao modelo.',422);}
-    const content=completion.choices[0]?.message?.content;
-    if(typeof content!=='string'||!content.trim())throw new HttpError('A NVIDIA não retornou uma resposta válida do Nemotron.',502);
+      response=await fetch('https://integrate.api.nvidia.com/v1/chat/completions',{
+        method:'POST',
+        headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json',Accept:'application/json'},
+        body:JSON.stringify({
+          model:'nvidia/nemotron-3.5-lightning-30b-a3b',
+          messages:[{role:'user',content:'Reply with exactly: NEMOTRON_CONNECTION_OK'}],
+          max_tokens:48,temperature:0.1,stream:false,
+          chat_template_kwargs:{enable_thinking:false}
+        }),
+        signal:AbortSignal.timeout(30000),cache:'no-store'
+      });
+    }catch(error){
+      const timeout=error instanceof Error&&error.name==='TimeoutError';
+      throw new HttpError(timeout?'A NVIDIA demorou mais de 30 segundos para responder. Tente novamente.':'Não foi possível alcançar o endpoint de inferência da NVIDIA.',502);
+    }
+    const raw=await response.text().catch(()=>'');
+    let payload:Record<string,unknown>={};
+    try{payload=JSON.parse(raw) as Record<string,unknown>;}catch{}
+    if(!response.ok){
+      const nested=payload.error&&typeof payload.error==='object'?payload.error as Record<string,unknown>:payload;
+      const detail=String(nested.detail??nested.message??payload.detail??'').replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim().slice(0,220);
+      if(response.status===401)throw new HttpError('A NVIDIA recusou a chave (HTTP 401). Gere uma nova API key no NVIDIA Build e confira se ela foi copiada por completo.',422);
+      if(response.status===403)throw new HttpError('A NVIDIA respondeu HTTP 403: a chave chegou ao serviço, mas a conta/organização pode não ter permissão para inferência hospedada (Public API Endpoints). Confira o acesso no NVIDIA Build.'+(detail?' Detalhe: '+detail:''),422);
+      if(response.status===404)throw new HttpError('A NVIDIA não encontrou o modelo ou endpoint solicitado (HTTP 404). Confira a disponibilidade do Nemotron na conta.',422);
+      if(response.status===429)throw new HttpError('A NVIDIA limitou a inferência por cota ou frequência (HTTP 429). Aguarde e confira os limites da conta.'+(detail?' Detalhe: '+detail:''),429);
+      throw new HttpError('A inferência NVIDIA falhou (HTTP '+response.status+').'+(detail?' Detalhe: '+detail:''),response.status>=500?502:422);
+    }
+    if(response.status===202)throw new HttpError('A NVIDIA aceitou a solicitação, mas deixou a inferência em processamento (HTTP 202). Tente novamente em instantes.',503);
+    const content=(payload.choices as Array<{message?:{content?:unknown}}>|undefined)?.[0]?.message?.content;
+    if(typeof content!=='string'||!content.trim())throw new HttpError('A NVIDIA respondeu, mas não retornou texto do Nemotron. Tente novamente.',502);
     return;
   }
   if(provider==='openai'){
