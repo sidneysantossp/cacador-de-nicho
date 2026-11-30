@@ -42,7 +42,7 @@ async function nemotronParse(args:ParseArgs,options:Options){
     extra_body:{chat_template_kwargs:{enable_thinking:false}}
   } as never);
   const content=result.choices[0]?.message?.content;
-  const text=typeof content==='string'?content:Array.isArray(content)?content.map(part=>part.type==='text'?part.text:'').join(''):'';
+  const text=typeof content==='string'?content:'';
   if(!text.trim())throw new HttpError('Nemotron retornou uma resposta vazia.',502);
   const parsed=parseNvidiaJsonContent(text);
   return {output_text:text,output_parsed:parsed,model:NVIDIA_MODEL_ID} as unknown as Awaited<ReturnType<OpenAI['responses']['parse']>>;
