@@ -20,9 +20,10 @@ import {
 } from './compatible-voice-api';
 
 export type Provider=
-  'openai'|'youtube'|'elevenlabs'|'voiceapi'|'algrow'|'googleai'|'pexels'|'pixabay'|'unsplash'|'vecteezy'|'r2';
+  'nvidia'|'openai'|'youtube'|'elevenlabs'|'voiceapi'|'algrow'|'googleai'|'pexels'|'pixabay'|'unsplash'|'vecteezy'|'r2';
 
 const names:Record<Provider,string>={
+  nvidia:'nvidia_api_key',
   openai:'openai_api_key',
   youtube:'youtube_api_key',
   elevenlabs:'elevenlabs_api_key',
@@ -37,6 +38,7 @@ const names:Record<Provider,string>={
 };
 
 function envValue(provider:Provider){
+  if(provider==='nvidia')return process.env.NVIDIA_API_KEY;
   if(provider==='openai')return process.env.OPENAI_API_KEY;
   if(provider==='youtube')return process.env.YOUTUBE_API_KEY;
   if(provider==='elevenlabs')return process.env.ELEVENLABS_API_KEY;
@@ -58,6 +60,7 @@ function envValue(provider:Provider){
 }
 
 function label(provider:Provider){
+  if(provider==='nvidia')return 'NVIDIA Nemotron';
   if(provider==='openai')return 'OpenAI';
   if(provider==='youtube')return 'YouTube Data API';
   if(provider==='elevenlabs')return 'ElevenLabs';
@@ -228,7 +231,7 @@ export async function providerStatuses(){
     if(result.error)throw new HttpError('O cofre de credenciais ainda não foi instalado. Aplique o schema atualizado.',503);
     if(Array.isArray(result.data))rows.push(...result.data);
   }
-  return (['openai','youtube','elevenlabs','voiceapi','algrow','googleai','pexels','pixabay','unsplash','vecteezy','r2'] as Provider[]).map(provider=>{
+  return (['nvidia','openai','youtube','elevenlabs','voiceapi','algrow','googleai','pexels','pixabay','unsplash','vecteezy','r2'] as Provider[]).map(provider=>{
     const name=names[provider];
     const row=rows.find(item=>item.secret_name===name);
     const fallback=envValue(provider);
@@ -254,6 +257,20 @@ export async function providerStatuses(){
 }
 
 export async function testProvider(provider:Provider,key:string,model='gpt-5.6-terra'){
+  if(provider==='nvidia'){
+    let completion;
+    try{
+      completion=await new OpenAI({apiKey:key,baseURL:'https://integrate.api.nvidia.com/v1',timeout:30000,maxRetries:0}).chat.completions.create({
+        model:'nvidia/nemotron-3.5-lightning-30b-a3b',
+        messages:[{role:'user',content:'Reply with exactly: NEMOTRON_CONNECTION_OK'}],
+        max_tokens:48,temperature:0.1,stream:false,
+        extra_body:{chat_template_kwargs:{enable_thinking:false}}
+      } as never);
+    }catch{throw new HttpError('A NVIDIA não autenticou ou não concluiu a inferência do Nemotron. Confira a chave e o acesso ao modelo.',422);}
+    const content=completion.choices[0]?.message?.content;
+    if(typeof content!=='string'||!content.trim())throw new HttpError('A NVIDIA não retornou uma resposta válida do Nemotron.',502);
+    return;
+  }
   if(provider==='openai'){
     try{await new OpenAI({apiKey:key,timeout:15000,maxRetries:0}).models.retrieve(model);}
     catch{throw new HttpError('A OpenAI recusou a chave ou o modelo escolhido não está disponível nesta conta.',422);}
