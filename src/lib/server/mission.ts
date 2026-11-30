@@ -55,11 +55,13 @@ async function providerHealth(){
       await testProvider('nvidia',key);
       result.nvidia=true;
     }catch{result.nvidia=false;}
-    try{
-      const key=await providerSecret('openai');
-      await testProvider('openai',key,'gpt-5.6-terra');
-      result.openai=true;
-    }catch{result.openai=false;}
+    if(!result.nvidia){
+      try{
+        const key=await providerSecret('openai');
+        await testProvider('openai',key,'gpt-5.6-terra');
+        result.openai=true;
+      }catch{result.openai=false;}
+    }
     result.ai=result.nvidia||result.openai;
     if(!result.ai)result.blockers.push('Nemotron e a segunda opção OpenAI estão indisponíveis.');
   }
@@ -253,7 +255,7 @@ export async function runMission():Promise<MissionBrief>{
       }
     }
 
-    if(aiAutorun&&health.openai&&universe.length&&Date.now()-startedMs<140000){
+    if(aiAutorun&&health.ai&&universe.length&&Date.now()-startedMs<140000){
       try{
         const intelligence=await runUniverseIntelligence();
         if(intelligence.analyzed>0)workCompleted.push(intelligence.message);
