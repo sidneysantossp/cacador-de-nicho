@@ -293,27 +293,32 @@ async function verifyVisualFramesPrimary(input:{
 }
 
 
-export async function verifyVisualFramesWithOpenAI(input:{
+export async function verifyVisualFramesWithAI(input:{
   frames:VisualVerificationFrame[];
   query:string;
   motionExpected?:boolean;
 }):Promise<ImageVerification>{
+  // Nemotron 3.5 Lightning is the primary text model and does not accept image inputs.
+  // Keep a vision-specific provider for images, with OpenAI as the secondary option.
   try{
-    return await verifyVisualFramesPrimary(input);
+    return await verifyVisualFramesWithGoogle(input);
   }catch(error){
     if(!visualQaProviderFailure(error))throw error;
-    return verifyVisualFramesWithGoogle(input);
+    return verifyVisualFramesPrimary(input);
   }
 }
 
-export async function verifyStillImageWithOpenAI(input:{
+export async function verifyStillImageWithAI(input:{
   bytes:Buffer;
   mimeType:string;
   query:string;
 }):Promise<ImageVerification>{
-  return verifyVisualFramesWithOpenAI({
+  return verifyVisualFramesWithAI({
     frames:[{bytes:input.bytes,mimeType:input.mimeType,label:'STILL'}],
     query:input.query,
     motionExpected:false
   });
 }
+
+export const verifyVisualFramesWithOpenAI=verifyVisualFramesWithAI;
+export const verifyStillImageWithOpenAI=verifyStillImageWithAI;
