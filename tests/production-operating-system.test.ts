@@ -54,7 +54,7 @@ test('Every repository AI entry path tells agents to load Factory Mode',()=>{
   }
 });
 
-test('Every OpenAI runtime decision module injects the global Factory Mode bootstrap',()=>{
+test('Every runtime AI decision module injects the global Factory Mode bootstrap',()=>{
   const dir=resolve(process.cwd(),'src/lib/server');
   const files=readdirSync(dir).filter(name=>name.endsWith('.ts'));
   const decisionAiFiles=files.filter(name=>{
