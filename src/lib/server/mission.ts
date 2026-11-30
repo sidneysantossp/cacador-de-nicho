@@ -265,7 +265,7 @@ export async function runMission():Promise<MissionBrief>{
       }
     }
 
-    if(aiAutorun&&health.openai&&Date.now()-startedMs<160000){
+    if(aiAutorun&&health.ai&&Date.now()-startedMs<160000){
       try{
         if(await shouldRefreshUniverseMarketIntelligence()){
           universeIntelligence=await runUniverseMarketIntelligence();
@@ -307,7 +307,7 @@ export async function runMission():Promise<MissionBrief>{
     // Open at most one new deep investigation per mission. A known channel can
     // still be analyzed when search.list is unavailable: Channel Study falls
     // back to the uploads playlist and marks the sample scope explicitly.
-    if(youtubeDataAvailable&&aiAutorun&&health.openai&&Date.now()-startedMs<195000){
+    if(youtubeDataAvailable&&aiAutorun&&health.ai&&Date.now()-startedMs<195000){
       const studiedIds=new Set(state.studies.map(study=>study.source.id));
       const candidate=state.channels.filter(channel=>!studiedIds.has(channel.id)).sort(compareMissionCandidates)[0];
       if(candidate){
