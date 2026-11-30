@@ -28,7 +28,7 @@ export const UNIVERSE_DNA_MODEL=NVIDIA_MODEL_ID;
 export const UNIVERSE_MARKET_MODEL=NVIDIA_MODEL_ID;
 
 type StructuredOptions={
- model?:'gpt-5.6-luna'|'gpt-5.6-terra'|'gpt-5.6-sol';
+ model?:string;
  maxOutputTokens?:number;
  reasoningEffort?:'low'|'medium'|'high';
 };
