@@ -279,12 +279,14 @@ test('Mission Control counts every actionable Universe gap while rendering only 
   assert.deepEqual(hydrated.universeOpportunities.slice(0,2).map(item=>item.readiness),['pilot-ready','pilot-ready']);
 });
 
-test('Mission Control defaults to ChatGPT operator-first and never auto-spends OpenAI',()=>{
+test('Mission Control stays operator-first and uses Nemotron before OpenAI fallback',()=>{
   const source=readFileSync('src/lib/server/mission.ts','utf8');
   assert.match(source,/CACADORES_AI_AUTORUN/);
   assert.match(source,/process\.env\.CACADORES_AI_AUTORUN==='1'/);
   assert.match(source,/Operator-first ativo/);
-  assert.match(source,/if\(aiAutorun&&health\.openai\)/);
-  assert.match(source,/if\(youtubeDataAvailable&&aiAutorun&&health\.openai/);
+  assert.match(source,/if\(aiAutorun&&health\.ai\)/);
+  assert.match(source,/if\(youtubeDataAvailable&&aiAutorun&&health\.ai/);
+  assert.match(source,/if\(!result\.nvidia\)/);
+  assert.match(source,/result\.ai=result\.nvidia\|\|result\.openai/);
   assert.doesNotMatch(source,/result\.blockers\.push\(error instanceof Error\?error\.message:'OpenAI indisponível/);
 });
