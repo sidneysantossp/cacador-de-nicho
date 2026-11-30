@@ -1,6 +1,5 @@
 import 'server-only';
 
-import OpenAI from 'openai';
 import { z } from 'zod';
 import { zodTextFormat } from 'openai/helpers/zod';
 import type { ChannelBrain, ManagedChannel, NarrativeBundle } from '@/lib/types';
@@ -8,7 +7,7 @@ import {
   buildNextEpisodeEvidenceContext, type NextEpisodeMarketEvidenceSource, type NextEpisodeModelResult
 } from '@/lib/next-episode-policy';
 import { settings } from './db';
-import { providerSecret } from './providers';
+import { createAIClient } from './ai-provider';
 import { HttpError } from './auth';
 import { withFactoryInstructions } from '@/lib/production-operating-system';
 
@@ -47,11 +46,7 @@ const resultSchema=z.object({
 }).strict();
 
 async function client(){
-  return new OpenAI({
-    apiKey:await providerSecret('openai'),
-    timeout:120000,
-    maxRetries:1
-  });
+  return createAIClient({timeout:120000,fallbackModel:'gpt-5.6-terra'});
 }
 
 function aiError(error:unknown){
