@@ -26,7 +26,7 @@ function exportText(name:string,text:string){const a=document.createElement('a')
 const STORAGE='cacadores-demo-v1';
 
 export default function Dashboard(){
- const [data,setData]=useState<RadarData>(demoData),[view,setView]=useState<View>('mission'),[query,setQuery]=useState(''),[niche,setNiche]=useState('Todos os nichos'),[language,setLanguage]=useState('Todos os idiomas'),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<Channel|null>(null),[detailTab,setDetailTab]=useState('anatomy'),[toast,setToast]=useState(''),[radarError,setRadarError]=useState(''),[busy,setBusy]=useState(''),[showLogin,setShowLogin]=useState(false),[mobile,setMobile]=useState(false),[password,setPassword]=useState(''),[loginError,setLoginError]=useState(''),[draftSettings,setDraftSettings]=useState<Settings>(defaultCopy()),[contextTitle,setContextTitle]=useState(''),[contextText,setContextText]=useState(''),[note,setNote]=useState(''),[analysisFocusId,setAnalysisFocusId]=useState(''),[universeDnaId,setUniverseDnaId]=useState(''),[universeOperatorRequest,setUniverseOperatorRequest]=useState<{kind:'universe-dna'|'universe-market';ids?:string[];requestId:number}|null>(null),[channelBrainId,setChannelBrainId]=useState(''),[channelBrainInitialTab,setChannelBrainInitialTab]=useState<'constitution'|'content'|'publish'>('constitution');
+ const [data,setData]=useState<RadarData>(demoData),[view,setView]=useState<View>('mission'),[query,setQuery]=useState(''),[niche,setNiche]=useState('Todos os nichos'),[language,setLanguage]=useState('Todos os idiomas'),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<Channel|null>(null),[detailTab,setDetailTab]=useState('anatomy'),[toast,setToast]=useState(''),[radarError,setRadarError]=useState(''),[busy,setBusy]=useState(''),[showLogin,setShowLogin]=useState(false),[mobile,setMobile]=useState(false),[password,setPassword]=useState(''),[loginError,setLoginError]=useState(''),[draftSettings,setDraftSettings]=useState<Settings>(defaultCopy()),[contextTitle,setContextTitle]=useState(''),[contextText,setContextText]=useState(''),[note,setNote]=useState(''),[analysisFocusId,setAnalysisFocusId]=useState(''),[universeDnaId,setUniverseDnaId]=useState(''),[universeOperatorRequest,setUniverseOperatorRequest]=useState<{kind:'universe-dna'|'universe-market'|'channel-study';ids?:string[];input?:string;requestId:number}|null>(null),[channelBrainId,setChannelBrainId]=useState(''),[channelBrainInitialTab,setChannelBrainInitialTab]=useState<'constitution'|'content'|'publish'>('constitution');
  const clearUniverseOperatorRequest=useCallback(()=>setUniverseOperatorRequest(null),[]);
  const dialogRef=useRef<HTMLDialogElement>(null),loginRef=useRef<HTMLDialogElement>(null);
  const refresh=useCallback(async(clearDemoOnFailure=false)=>{try{const res=await fetch('/api/radar',{cache:'no-store'});const body=await res.json().catch(()=>({}));if(!res.ok)throw new Error(body?.message??body?.error??'Não foi possível atualizar o radar.');let next=body as RadarData;if(next.mode==='demo'){const stored=localStorage.getItem(STORAGE);if(stored){try{const own=JSON.parse(stored);next={...next,managedChannels:own.managedChannels??next.managedChannels,decisions:own.decisions??[],contexts:own.contexts??[],settings:{...next.settings,...(own.settings??{}),languages:['en']}};}catch{localStorage.removeItem(STORAGE);}}}setRadarError('');setData(next);setDraftSettings(next.settings);}catch(e){const message=e instanceof Error?e.message:'Falha ao carregar o radar real.';setRadarError(message);if(clearDemoOnFailure){setData(prev=>({...prev,mode:'live',authenticated:true,channels:[],gaps:[],managedChannels:[],lastUpdated:null}));}setToast(clearDemoOnFailure?`Sessão autorizada, mas o radar live falhou: ${message}`:'O servidor não respondeu. Você está vendo apenas a demonstração.');}},[]);
@@ -89,10 +89,6 @@ export default function Dashboard(){
    setToast(e instanceof Error?e.message:'Falha ao importar concorrentes.');
    await refresh();
   }finally{setBusy('');}
- }
- async function analyzeUniverseCompetitor(competitor:UniverseCompetitor){
-  const ok=await action({action:'channelStudy',channelInput:competitor.url},'channelStudy');
-  if(ok){setAnalysisFocusId(`channel-study:${competitor.channelId}`);setView('analysis');}
  }
  function switchView(id:View){setView(id);setMobile(false);}
  function open(c:Channel,tab='anatomy'){setSelected(c);setDetailTab(tab);setNote('');}
@@ -162,11 +158,11 @@ export default function Dashboard(){
       busy={busy}
       onImport={importUniverse}
       onRefresh={(ids)=>action({action:'universeRefresh',universeIds:ids},'universeRefresh')}
-      onAnalyze={analyzeUniverseCompetitor}
       onQueue={()=>action({action:'universeQueue'},'universeQueue')}
       onPriorityDiscover={discoverApprovedUniverseModels}
       operatorRequest={universeOperatorRequest}
       onOperatorRequestHandled={clearUniverseOperatorRequest}
+      onChannelStudyImported={async(studyId)=>{await refresh();setAnalysisFocusId(studyId);setView('analysis');}}
       onOpenDna={(competitor)=>{setUniverseDnaId(competitor.id);setView('universeDna');window.scrollTo({top:0,behavior:'smooth'});}}
     />}
     {view==='universeDna'&&<ChannelDnaPage
@@ -176,7 +172,7 @@ export default function Dashboard(){
       onBack={()=>{setUniverseDnaId('');setView('universe');}}
       onUpdateDna={()=>{if(!universeDnaCompetitor)return Promise.resolve(false);setUniverseOperatorRequest({kind:'universe-dna',ids:[universeDnaCompetitor.id],requestId:Date.now()});setUniverseDnaId('');setView('universe');return Promise.resolve(true);}}
       onRefresh={()=>universeDnaCompetitor?action({action:'universeRefresh',universeIds:[universeDnaCompetitor.id]},'universeRefresh'):Promise.resolve(false)}
-      onAnalyze={()=>universeDnaCompetitor?analyzeUniverseCompetitor(universeDnaCompetitor):Promise.resolve()}
+      onAnalyze={()=>{if(!universeDnaCompetitor)return Promise.resolve();setUniverseOperatorRequest({kind:'channel-study',input:universeDnaCompetitor.url,requestId:Date.now()});setUniverseDnaId('');setView('universe');return Promise.resolve();}}
     />}
     {view==='radar'&&<>
      <div className="metrics"><div className="metric"><span className="metric-icon"><Telescope size={20}/></span><div><span>Canais no radar</span><strong>{String(data.channels.length).padStart(2,'0')}</strong></div><small>{data.mode==='demo'?'exemplos de canais':'canais encontrados'}</small></div><div className="metric"><span className="metric-icon"><ScanLine size={20}/></span><div><span>Prontos para investigar</span><strong>{String(data.channels.filter(c=>c.status==='new').length).padStart(2,'0')}</strong></div><small>aguardando análise</small></div><div className="metric"><span className="metric-icon orange"><Sparkles size={20}/></span><div><span>Lacunas mapeadas</span><strong>{String(gapCount).padStart(2,'0')}</strong></div><small>{data.mode==='demo'?'hipóteses ilustrativas':'combinações para investigar'}</small></div></div>
