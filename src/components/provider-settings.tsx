@@ -7,7 +7,7 @@ import {
 import { modelOptions as fallbackModels } from '@/lib/models';
 import { defaultSettings } from '@/lib/types';
 
-type Provider='openai'|'youtube'|'elevenlabs'|'voiceapi'|'algrow'|'googleai'|'pexels'|'pixabay'|'unsplash'|'vecteezy'|'r2';
+type Provider='nvidia'|'openai'|'youtube'|'elevenlabs'|'voiceapi'|'algrow'|'googleai'|'pexels'|'pixabay'|'unsplash'|'vecteezy'|'r2';
 type Status={
  provider:Provider;configured:boolean;source:'vault'|'local-encrypted-db'|'environment'|null;last4:string|null;
  baseUrl?:string;authMode?:'xi-api-key'|'bearer';
@@ -26,7 +26,7 @@ export default function ProviderSettings({
   onMessage:(message:string)=>void;
 }){
  const [providers,setProviders]=useState<Status[]>(()=>
-   ['openai','youtube','elevenlabs','voiceapi','algrow','googleai','pexels','pixabay','unsplash','vecteezy','r2'].map(provider=>{
+   ['nvidia','openai','youtube','elevenlabs','voiceapi','algrow','googleai','pexels','pixabay','unsplash','vecteezy','r2'].map(provider=>{
      const env=provider==='openai'?environmentProviders.openai:provider==='youtube'?environmentProviders.youtube:false;
      return {provider:provider as Provider,configured:env,source:env?'environment':null,last4:null};
    })
@@ -34,6 +34,7 @@ export default function ProviderSettings({
  const [models,setModels]=useState<readonly Model[]>(fallbackModels);
  const [analysisModel,setAnalysisModel]=useState(defaultSettings.analysisModel);
  const [scriptModel,setScriptModel]=useState(defaultSettings.scriptModel);
+ const [nvidiaKey,setNvidiaKey]=useState('');
  const [openaiKey,setOpenaiKey]=useState('');
  const [youtubeKey,setYoutubeKey]=useState('');
  const [elevenlabsKey,setElevenlabsKey]=useState('');
@@ -115,7 +116,7 @@ export default function ProviderSettings({
 
  const ready=authenticated&&supabaseConfigured;
  const status=(provider:Provider)=>providers.find(x=>x.provider===provider)??{provider,configured:false,source:null,last4:null};
- const openai=status('openai'),youtube=status('youtube'),elevenlabs=status('elevenlabs'),voiceapi=status('voiceapi'),algrow=status('algrow'),googleai=status('googleai');
+ const nvidia=status('nvidia'),openai=status('openai'),youtube=status('youtube'),elevenlabs=status('elevenlabs'),voiceapi=status('voiceapi'),algrow=status('algrow'),googleai=status('googleai');
  const pexels=status('pexels'),pixabay=status('pixabay'),unsplash=status('unsplash');
  const vecteezy=status('vecteezy'),r2=status('r2');
 
@@ -138,7 +139,8 @@ export default function ProviderSettings({
      onValidate={()=>void sendNexLev('validate')}
      onDisconnect={()=>void sendNexLev('disconnect')}
    />
-   <CredentialCard provider="openai" title="OpenAI API" description="Pesquisa, anatomia, crítica e roteiros." status={openai} value={openaiKey} onChange={setOpenaiKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="sk-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'openai',key:openaiKey},'openai-save'))setOpenaiKey('');}} onTest={()=>void send({action:'test',provider:'openai'},'openai-test')} onRemove={()=>void send({action:'removeSecret',provider:'openai'},'openai-remove')}/>
+   <CredentialCard provider="nvidia" title="NVIDIA Nemotron" description="Modelo principal para análise, estratégia, audiência e roteiros. OpenAI fica como contingência automática." status={nvidia} value={nvidiaKey} onChange={setNvidiaKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="nvapi-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'nvidia',key:nvidiaKey},'nvidia-save'))setNvidiaKey('');}} onTest={()=>void send({action:'test',provider:'nvidia'},'nvidia-test')} onRemove={()=>void send({action:'removeSecret',provider:'nvidia'},'nvidia-remove')}/>
+   <CredentialCard provider="openai" title="OpenAI API · segunda opção" description="Fallback automático se o Nemotron falhar. O recurso de pesquisa web permanece disponível." status={openai} value={openaiKey} onChange={setOpenaiKey} disabled={!ready} busy={busy} icon={<BrainCircuit size={20}/>} placeholder="sk-…" onSave={async()=>{if(await send({action:'saveSecret',provider:'openai',key:openaiKey},'openai-save'))setOpenaiKey('');}} onTest={()=>void send({action:'test',provider:'openai'},'openai-test')} onRemove={()=>void send({action:'removeSecret',provider:'openai'},'openai-remove')}/>
    <CredentialCard provider="youtube" title="YouTube Data API" description="Descoberta e estatísticas públicas dos canais." status={youtube} value={youtubeKey} onChange={setYoutubeKey} disabled={!ready} busy={busy} icon={<Play size={20}/>} placeholder="AIza…" onSave={async()=>{if(await send({action:'saveSecret',provider:'youtube',key:youtubeKey},'youtube-save'))setYoutubeKey('');}} onTest={()=>void send({action:'test',provider:'youtube'},'youtube-test')} onRemove={()=>void send({action:'removeSecret',provider:'youtube'},'youtube-remove')}/>
    <CredentialCard provider="elevenlabs" title="ElevenLabs" description="Narração e vozes do Voice Engine. Cole a chave secreta completa criada pela ElevenLabs; ela deve começar com sk_. Não use o API Key ID. Permissões mínimas: Text to Speech: Access + Voices: Read." status={elevenlabs} value={elevenlabsKey} onChange={setElevenlabsKey} disabled={!ready} busy={busy} icon={<Mic2 size={20}/>} placeholder="sk_…" minLength={8} onSave={async()=>{if(!elevenlabsKey.trim().startsWith('sk_')){onMessage('A chave da ElevenLabs precisa começar com sk_. O API Key ID não funciona como credencial.');return;}if(await send({action:'saveSecret',provider:'elevenlabs',key:elevenlabsKey},'elevenlabs-save'))setElevenlabsKey('');}} onTest={()=>void send({action:'test',provider:'elevenlabs'},'elevenlabs-test')} onRemove={()=>void send({action:'removeSecret',provider:'elevenlabs'},'elevenlabs-remove')}/>
    <VoiceApiCard
@@ -218,9 +220,9 @@ export default function ProviderSettings({
   </div>
 
   <div className="model-panel">
-   <div className="model-copy"><span className="integration-icon openai"><BrainCircuit size={18}/></span><div><strong>Modelos da operação</strong><p>A pesquisa e a anatomia usam o modelo de inteligência. O roteiro pode usar um modelo diferente.</p></div></div>
+   <div className="model-copy"><span className="integration-icon openai"><BrainCircuit size={18}/></span><div><strong>Modelo principal e contingência</strong><p>Nemotron é o modelo principal. OpenAI é acionada automaticamente como segunda opção quando a NVIDIA falhar.</p></div></div>
    <div className="model-selects"><label>Pesquisa e análise<select value={analysisModel} disabled={!ready} onChange={event=>setAnalysisModel(event.target.value)}>{models.map(model=><option key={model.id} value={model.id}>{model.name} — {model.description}</option>)}</select></label><label>Roteiros em inglês<select value={scriptModel} disabled={!ready} onChange={event=>setScriptModel(event.target.value)}>{models.map(model=><option key={model.id} value={model.id}>{model.name} — {model.description}</option>)}</select></label></div>
-   <div className="model-actions"><a href="https://developers.openai.com/api/docs/models" target="_blank" rel="noreferrer">Ver catálogo oficial <ExternalLink size={13}/></a><button className="button primary" disabled={!ready||!!busy} onClick={()=>void send({action:'saveModels',analysisModel,scriptModel},'models')}><Check size={16}/>{busy==='models'?'Salvando…':'Salvar modelos'}</button></div>
+   <div className="model-actions"><a href="https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference" target="_blank" rel="noreferrer">Ver catálogo oficial <ExternalLink size={13}/></a><button className="button primary" disabled={!ready||!!busy} onClick={()=>void send({action:'saveModels',analysisModel,scriptModel},'models')}><Check size={16}/>{busy==='models'?'Salvando…':'Salvar modelos'}</button></div>
   </div>
  </section>;
 }

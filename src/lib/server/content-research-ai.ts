@@ -1,4 +1,3 @@
-import OpenAI from 'openai';
 import { z } from 'zod';
 import { zodTextFormat } from 'openai/helpers/zod';
 import type {
@@ -7,7 +6,7 @@ import type {
 import { withFactoryInstructions } from '@/lib/production-operating-system';
 import { HttpError } from './auth';
 import { put, settings } from './db';
-import { providerSecret } from './providers';
+import { createAIClient } from './ai-provider';
 import { loadContentProject, saveContentProject } from './content-os';
 import { productionAutonomySubjectKey, type ProductionAutonomySubject } from '@/lib/production-autonomy-contract';
 
@@ -46,7 +45,7 @@ const instructions=withFactoryInstructions([
 ].join(' '));
 
 async function client(){
-  return new OpenAI({apiKey:await providerSecret('openai'),timeout:120000,maxRetries:1});
+  return createAIClient({timeout:120000,fallbackModel:'gpt-5.6-terra'});
 }function aiError(error:unknown){
   if(error instanceof HttpError)return error;
   const item=(error??{}) as {status?:number;name?:string;message?:string};

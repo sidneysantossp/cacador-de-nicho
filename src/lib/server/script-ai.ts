@@ -1,6 +1,5 @@
 import 'server-only';
 
-import OpenAI from 'openai';
 import { z } from 'zod';
 import { zodTextFormat } from 'openai/helpers/zod';
 import type {
@@ -8,7 +7,7 @@ import type {
   EpisodeScriptSection, EpisodeScriptSectionPlan, ManagedChannel, ProductionDNA
 } from '@/lib/types';
 import { settings } from './db';
-import { providerSecret } from './providers';
+import { createAIClient } from './ai-provider';
 import { HttpError } from './auth';
 import { withFactoryInstructions } from '@/lib/production-operating-system';
 
@@ -73,7 +72,7 @@ const plannedSectionSchema=z.object({
 });
 
 async function client(){
-  return new OpenAI({apiKey:await providerSecret('openai'),timeout:120000,maxRetries:1});
+  return createAIClient({timeout:120000,fallbackModel:'gpt-5.6-sol'});
 }
 
 type OpenAIErrorLike={status?:number;name?:string;message?:string};

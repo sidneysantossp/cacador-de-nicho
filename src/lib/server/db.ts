@@ -62,7 +62,7 @@ async function optionalChannelBrains():Promise<ChannelBrain[]>{
   return (rows??[]).map(row=>({...row.payload as ChannelBrainPayload,channelId:String(row.id),version:Number(row.version)}));
  }catch{return [];}
 }
-export async function settings():Promise<Settings>{const saved=(await list<Partial<Settings>>('radar_settings',1))[0];const merged={...defaultSettings,...saved,languages:['en'] as string[]};const allowed=new Set(['gpt-5.6-luna','gpt-5.6-terra','gpt-5.6-sol']);return {...merged,analysisModel:allowed.has(merged.analysisModel)?merged.analysisModel:defaultSettings.analysisModel,scriptModel:allowed.has(merged.scriptModel)?merged.scriptModel:defaultSettings.scriptModel} as Settings;}
+export async function settings():Promise<Settings>{const saved=(await list<Partial<Settings>>('radar_settings',1))[0];const merged={...defaultSettings,...saved,languages:['en'] as string[]};const allowed=new Set(['nvidia/nemotron-3.5-lightning-30b-a3b']);return {...merged,analysisModel:allowed.has(merged.analysisModel)?merged.analysisModel:defaultSettings.analysisModel,scriptModel:allowed.has(merged.scriptModel)?merged.scriptModel:defaultSettings.scriptModel} as Settings;}
 export async function channel(id:string):Promise<Channel>{const data=checked(await db().from('radar_channels').select('payload').eq('id',id).maybeSingle());if(!data)throw new HttpError('Canal não encontrado.',404);return data.payload as Channel;}
 export async function cleanup(){checked(await db().rpc('prune_radar_data',{analytics_approved:policyApproved()}));}
 function normalizeChannelStudy(study:ChannelStudy):ChannelStudy{

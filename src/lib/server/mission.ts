@@ -41,7 +41,7 @@ async function loadMissionState(){
 }
 
 async function providerHealth(){
-  const result={youtube:false,openai:false,blockers:[] as string[]};
+  const result={youtube:false,nvidia:false,openai:false,ai:false,blockers:[] as string[]};
   try{
     const key=await providerSecret('youtube');
     await testProvider('youtube',key);
@@ -51,13 +51,19 @@ async function providerHealth(){
   }
   if(providerAiAutorun()){
     try{
-      const config=await settings();
-      const key=await providerSecret('openai');
-      await testProvider('openai',key,config.analysisModel);
-      result.openai=true;
-    }catch{
-      result.openai=false;
+      const key=await providerSecret('nvidia');
+      await testProvider('nvidia',key);
+      result.nvidia=true;
+    }catch{result.nvidia=false;}
+    if(!result.nvidia){
+      try{
+        const key=await providerSecret('openai');
+        await testProvider('openai',key,'gpt-5.6-terra');
+        result.openai=true;
+      }catch{result.openai=false;}
     }
+    result.ai=result.nvidia||result.openai;
+    if(!result.ai)result.blockers.push('Nemotron e a segunda opção OpenAI estão indisponíveis.');
   }
   return result;
 }
@@ -185,6 +191,8 @@ export async function runMission():Promise<MissionBrief>{
       supabase:true,
       youtube:healthResult.youtube,
       openai:healthResult.openai,
+      nvidia:healthResult.nvidia,
+      ai:healthResult.ai,
       blockers:[...healthResult.blockers]
     };
 
@@ -200,7 +208,7 @@ export async function runMission():Promise<MissionBrief>{
     let studiesGenerated=0;
 
     // Close the nearest-to-revenue gap first: a completed study without a fresh report.
-    if(aiAutorun&&health.openai){
+    if(aiAutorun&&health.ai){
       const pendingStudy=state.studies
         .filter(study=>{
           const report=state.reports.find(item=>item.channelStudyId===study.id);
@@ -247,7 +255,7 @@ export async function runMission():Promise<MissionBrief>{
       }
     }
 
-    if(aiAutorun&&health.openai&&universe.length&&Date.now()-startedMs<140000){
+    if(aiAutorun&&health.ai&&universe.length&&Date.now()-startedMs<140000){
       try{
         const intelligence=await runUniverseIntelligence();
         if(intelligence.analyzed>0)workCompleted.push(intelligence.message);
@@ -257,7 +265,7 @@ export async function runMission():Promise<MissionBrief>{
       }
     }
 
-    if(aiAutorun&&health.openai&&Date.now()-startedMs<160000){
+    if(aiAutorun&&health.ai&&Date.now()-startedMs<160000){
       try{
         if(await shouldRefreshUniverseMarketIntelligence()){
           universeIntelligence=await runUniverseMarketIntelligence();
@@ -299,7 +307,7 @@ export async function runMission():Promise<MissionBrief>{
     // Open at most one new deep investigation per mission. A known channel can
     // still be analyzed when search.list is unavailable: Channel Study falls
     // back to the uploads playlist and marks the sample scope explicitly.
-    if(youtubeDataAvailable&&aiAutorun&&health.openai&&Date.now()-startedMs<195000){
+    if(youtubeDataAvailable&&aiAutorun&&health.ai&&Date.now()-startedMs<195000){
       const studiedIds=new Set(state.studies.map(study=>study.source.id));
       const candidate=state.channels.filter(channel=>!studiedIds.has(channel.id)).sort(compareMissionCandidates)[0];
       if(candidate){
