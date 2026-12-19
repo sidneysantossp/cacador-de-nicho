@@ -284,11 +284,11 @@ function VoiceApiCard({
 }){
  const complete=/^https:\/\//i.test(baseUrl.trim())&&apiKey.trim().length>=8;
  return <article className="credential-card">
-  <div className="credential-head"><span className="integration-icon voiceapi"><Mic2 size={20}/></span><div><h3>Voice API externa</h3><p>Substituta de voz compatível com a API ElevenLabs. A chave e a Base URL ficam cifradas no cofre local.</p></div><span className={`tag ${status.configured?'green':''}`}>{status.configured?(status.last4?`Conectado · ••••${status.last4}`:'Conectado'):'Pendente'}</span></div>
-  <label>Base URL<input value={baseUrl} disabled={disabled} onChange={e=>onBaseUrl(e.target.value)} placeholder="https://api.seuprovedor.com"/></label>
+  <div className="credential-head"><span className="integration-icon voiceapi"><Mic2 size={20}/></span><div><h3>AI33 Guru / Voice API externa</h3><p>Suporta a API assíncrona AI33 Pro do Ferramentas Guru e provedores compatíveis com ElevenLabs. Chave e Base URL ficam cifradas no cofre.</p></div><span className={`tag ${status.configured?'green':''}`}>{status.configured?(status.last4?`Conectado · ••••${status.last4}`:'Conectado'):'Pendente'}</span></div>
+  <label>Base URL<input value={baseUrl} disabled={disabled} onChange={e=>onBaseUrl(e.target.value)} placeholder="https://ai33.acessoferramentasguru.online/__api"/></label>
   <label>API Key<input type="password" autoComplete="new-password" spellCheck={false} value={apiKey} disabled={disabled} onChange={e=>onApiKey(e.target.value)} placeholder={status.configured?'Cole uma nova chave para substituir':'API key da provedora'}/></label>
   <label>Autenticação<select value={authMode} disabled={disabled} onChange={e=>onAuthMode(e.target.value as 'xi-api-key'|'bearer')}><option value="xi-api-key">xi-api-key · compatível ElevenLabs</option><option value="bearer">Authorization: Bearer</option></select></label>
-  <p className="credential-note">A validação consulta apenas a lista de vozes. O teste não gera áudio nem consome créditos de TTS.</p>
+  <p className="credential-note">Para AI33 Guru use a Base URL https://ai33.acessoferramentasguru.online/__api e autenticação xi-api-key. A validação consulta apenas o catálogo; não gera áudio nem consome créditos de TTS.</p>
   <div className="credential-actions"><button className="button primary small" disabled={disabled||!complete||!!busy} onClick={onSave}>{busy==='voiceapi-save'?'Validando…':'Validar e salvar'}</button><button className="button subtle small" disabled={disabled||!status.configured||!!busy} onClick={onTest}>{busy==='voiceapi-test'?'Testando…':'Testar conexão'}</button>{(status.source==='vault'||status.source==='local-encrypted-db')&&<button className="icon-button danger" aria-label="Remover Voice API externa" disabled={!!busy} onClick={onRemove}><Trash2 size={17}/></button>}</div>
  </article>;
 }
