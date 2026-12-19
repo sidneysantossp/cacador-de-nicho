@@ -199,3 +199,20 @@ test('Episode Automation can prefer Algrow without removing the existing voice p
   assert.match(server,/providerAvailable\('voiceapi'\)/);
   assert.match(server,/includes\('elevenlabs'\)/);
 });
+
+
+test('AI33 Guru uses its historical REST catalog and asynchronous task contract without changing the generic Voice API path',()=>{
+  const adapter=readFileSync(resolve(process.cwd(),'src/lib/server/compatible-voice-api.ts'),'utf8');
+  const server=readFileSync(resolve(process.cwd(),'src/lib/server/voice-engine.ts'),'utf8');
+  const ui=readFileSync(resolve(process.cwd(),'src/components/provider-settings.tsx'),'utf8');
+  assert.match(adapter,/ai33\\.acessoferramentasguru\\.online/);
+  assert.match(adapter,/\\/v3\\/voices\\?provider=elevenlabs&page_size=100/);
+  assert.match(server,/isAi33GuruVoiceRuntime|isAi33GuruRuntime/);
+  assert.match(server,/\\/v3\\/text-to-speech/);
+  assert.match(server,/with_transcript/);
+  assert.match(server,/\\/v1\\/task\\/['+].*encodeURIComponent\\(taskId\\)/);
+  assert.match(server,/metadata\\.audio_url/);
+  assert.match(server,/cdn\\.ai33\\.pro/);
+  assert.match(server,/Do not retry an uncertain submission/);
+  assert.match(ui,/https:\\/\\/ai33\\.acessoferramentasguru\\.online\\/__api/);
+});
