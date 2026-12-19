@@ -106,7 +106,7 @@ function isAi33GuruRuntime(runtime:VoiceProviderRuntime){
 
 function voiceProviderLabel(provider:VoiceGenerationProvider){
   if(provider==='algrow')return 'Algrow';
-  return provider==='voiceapi'?'Voice API externa':'ElevenLabs';
+  return provider==='voiceapi'?'AI33 Guru / Voice API externa':'ElevenLabs';
 }
 
 export type ElevenVoiceOption={
@@ -308,7 +308,7 @@ function ai33GuruTaskMetadata(body:Record<string,unknown>){
 function safeAi33Error(body:Record<string,unknown>){
   const detail=body.detail&&typeof body.detail==='object'?body.detail as Record<string,unknown>:{};
   const error=body.error&&typeof body.error==='object'?body.error as Record<string,unknown>:{};
-  const message=String(detail.message??error.message??body.message??body.detail??'').replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim();
+  const message=String(detail.message??error.message??body.message??body.detail??'').replace(/[\r\n\t]+/g,' ').replace(/\s+/g,' ').trim();
   return message.slice(0,180);
 }
 
@@ -399,7 +399,7 @@ async function generateAi33GuruVoiceChunk(input:{
     if(!polled.ok){
       if(polled.status>=500){await sleep(2500);continue;}
       const raw=await polled.text().catch(()=>'');
-      throw new HttpError('A AI33 Guru falhou ao consultar a tarefa ('+polled.status+'). '+raw.replace(/[\\r\\n\\t]+/g,' ').slice(0,140),502);
+      throw new HttpError('A AI33 Guru falhou ao consultar a tarefa ('+polled.status+'). '+raw.replace(/[\r\n\t]+/g,' ').slice(0,140),502);
     }
 
     const raw=await polled.text();
@@ -438,8 +438,7 @@ async function generateAi33GuruVoiceChunk(input:{
   if(!audioResponse.ok){
     throw new HttpError('A AI33 Guru concluiu a tarefa, mas o download do áudio falhou (HTTP '+audioResponse.status+').',502);
   }
-  const finalUrl=trustedAi33AudioUrl(audioResponse.url||audioUrl);
-  void finalUrl;
+  trustedAi33AudioUrl(audioResponse.url||audioUrl);
   const contentType=(audioResponse.headers.get('content-type')??'').toLowerCase();
   if(!(contentType.startsWith('audio/')||contentType.includes('application/octet-stream'))){
     throw new HttpError('A AI33 Guru concluiu a tarefa, mas o endereço não retornou um arquivo de áudio.',502);
