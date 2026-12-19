@@ -13,8 +13,8 @@ import { checked, db } from './db';
 import { HttpError } from './auth';
 import { providerAvailable, providerSecret } from './providers';
 import {
-  compatibleVoiceApiHeaders, compatibleVoiceApiUrl, listCompatibleVoiceApiVoices,
-  parseCompatibleVoiceApiConfig
+  compatibleVoiceApiHeaders, compatibleVoiceApiUrl, isAi33GuruVoiceApi,
+  listCompatibleVoiceApiVoices, parseCompatibleVoiceApiConfig
 } from './compatible-voice-api';
 import {
   generateAlgrowTts, listAlgrowVoices, type AlgrowTtsProvider
@@ -98,6 +98,10 @@ function voiceProviderUrl(runtime:VoiceProviderRuntime,pathValue:string){
     },pathValue);
   }
   return runtime.baseUrl+(pathValue.startsWith('/')?pathValue:'/'+pathValue);
+}
+
+function isAi33GuruRuntime(runtime:VoiceProviderRuntime){
+  return runtime.provider==='voiceapi'&&isAi33GuruVoiceApi({baseUrl:runtime.baseUrl});
 }
 
 function voiceProviderLabel(provider:VoiceGenerationProvider){
@@ -291,6 +295,162 @@ async function stitchMp3Files(files:string[],outputPath:string,root:string){
 
 function sleep(ms:number){return new Promise(resolve=>setTimeout(resolve,ms));}
 
+function ai33GuruTaskMetadata(body:Record<string,unknown>){
+  const data=body.data&&typeof body.data==='object'?body.data as Record<string,unknown>:{};
+  const metadata=body.metadata&&typeof body.metadata==='object'
+    ?body.metadata as Record<string,unknown>
+    :data.metadata&&typeof data.metadata==='object'
+      ?data.metadata as Record<string,unknown>
+      :{};
+  return {data,metadata};
+}
+
+function safeAi33Error(body:Record<string,unknown>){
+  const detail=body.detail&&typeof body.detail==='object'?body.detail as Record<string,unknown>:{};
+  const error=body.error&&typeof body.error==='object'?body.error as Record<string,unknown>:{};
+  const message=String(detail.message??error.message??body.message??body.detail??'').replace(/[\\r\\n\\t]+/g,' ').replace(/\\s+/g,' ').trim();
+  return message.slice(0,180);
+}
+
+function trustedAi33AudioUrl(value:string){
+  let url:URL;
+  try{url=new URL(value);}catch{throw new HttpError('A AI33 Guru devolveu um endereço de áudio inválido.',502);}
+  const allowedHosts=new Set([
+    'cdn.ai33.pro',
+    'ai33.pro',
+    'ai33.acessoferramentasguru.online'
+  ]);
+  if(url.protocol!=='https:'||!allowedHosts.has(url.hostname.toLowerCase())){
+    throw new HttpError('A AI33 Guru devolveu um endereço de áudio fora dos domínios autorizados.',502);
+  }
+  return url.toString();
+}
+
+async function generateAi33GuruVoiceChunk(input:{
+  runtime:VoiceProviderRuntime;voiceId:string;text:string;
+}){
+  const form=new FormData();
+  form.set('text',input.text);
+  form.set('voice_id',input.voiceId);
+  form.set('speed','1');
+  form.set('with_transcript','true');
+  form.set('file_name','cacadores-nicho-voice-chunk');
+
+  let submitted:Response;
+  try{
+    submitted=await fetch(voiceProviderUrl(input.runtime,'/v3/text-to-speech'),{
+      method:'POST',
+      headers:voiceProviderHeaders(input.runtime),
+      body:form,
+      signal:AbortSignal.timeout(180000),
+      cache:'no-store'
+    });
+  }catch{
+    // Do not retry an uncertain submission: the provider may already have charged credits.
+    throw new HttpError('A AI33 Guru não confirmou o envio da tarefa. Confira o histórico de tarefas antes de tentar novamente.',504);
+  }
+
+  const submitRaw=await submitted.text().catch(()=>'');
+  let submitBody:Record<string,unknown>={};
+  try{submitBody=JSON.parse(submitRaw) as Record<string,unknown>;}catch{}
+  if(!submitted.ok){
+    if(submitted.status===401||submitted.status===403){
+      throw new HttpError('A AI33 Guru recusou a chave xi-api-key. Confira a credencial configurada no cofre.',422);
+    }
+    if(submitted.status===429){
+      throw new HttpError('A AI33 Guru atingiu o limite de uso ou créditos da conta.',429);
+    }
+    const detail=safeAi33Error(submitBody);
+    throw new HttpError('A AI33 Guru não aceitou a tarefa'+(detail?': '+detail:'')+'.',submitted.status>=500?502:422);
+  }
+
+  const nestedSubmit=submitBody.data&&typeof submitBody.data==='object'
+    ?submitBody.data as Record<string,unknown>
+    :{};
+  const taskId=String(submitBody.task_id??submitBody.taskId??nestedSubmit.task_id??nestedSubmit.taskId??'').trim();
+  if(!taskId)throw new HttpError('A AI33 Guru aceitou a requisição, mas não retornou task_id.',502);
+
+  const deadline=Date.now()+8*60*1000;
+  let metadata:Record<string,unknown>={};
+  let completed=false;
+  while(Date.now()<deadline){
+    let polled:Response;
+    try{
+      polled=await fetch(voiceProviderUrl(input.runtime,'/v1/task/'+encodeURIComponent(taskId)),{
+        headers:voiceProviderHeaders(input.runtime),
+        signal:AbortSignal.timeout(30000),
+        cache:'no-store'
+      });
+    }catch{
+      await sleep(2000);
+      continue;
+    }
+
+    if(polled.status===401||polled.status===403){
+      throw new HttpError('A AI33 Guru recusou a autenticação ao consultar a tarefa.',422);
+    }
+    if(polled.status===404){
+      throw new HttpError('A AI33 Guru não encontrou a tarefa enviada. Confira o histórico antes de reenviar.',404);
+    }
+    if(polled.status===429){
+      await sleep(3000);
+      continue;
+    }
+    if(!polled.ok){
+      if(polled.status>=500){await sleep(2500);continue;}
+      const raw=await polled.text().catch(()=>'');
+      throw new HttpError('A AI33 Guru falhou ao consultar a tarefa ('+polled.status+'). '+raw.replace(/[\\r\\n\\t]+/g,' ').slice(0,140),502);
+    }
+
+    const raw=await polled.text();
+    let taskBody:Record<string,unknown>;
+    try{taskBody=JSON.parse(raw) as Record<string,unknown>;}catch{
+      throw new HttpError('A AI33 Guru retornou um estado de tarefa inválido.',502);
+    }
+    const parts=ai33GuruTaskMetadata(taskBody);
+    const status=String(taskBody.status??parts.data.status??'').trim().toLowerCase();
+    if(['done','completed','complete','success','succeeded'].includes(status)){
+      metadata=parts.metadata;
+      completed=true;
+      break;
+    }
+    if(['failed','error','cancelled','canceled','rejected'].includes(status)){
+      const detail=safeAi33Error(taskBody);
+      throw new HttpError('A tarefa de voz da AI33 Guru falhou'+(detail?': '+detail:'')+'.',502);
+    }
+    if(!status){
+      throw new HttpError('A AI33 Guru não informou o estado da tarefa enviada.',502);
+    }
+    await sleep(1800);
+  }
+
+  if(!completed){
+    throw new HttpError('A tarefa da AI33 Guru ainda não concluiu dentro do limite de espera. Confira o histórico antes de gerar novamente.',504);
+  }
+
+  const audioUrl=trustedAi33AudioUrl(String(metadata.audio_url??''));
+  let audioResponse:Response;
+  try{
+    audioResponse=await fetch(audioUrl,{signal:AbortSignal.timeout(120000),cache:'no-store'});
+  }catch{
+    throw new HttpError('A AI33 Guru concluiu a tarefa, mas o áudio não pôde ser baixado.',502);
+  }
+  if(!audioResponse.ok){
+    throw new HttpError('A AI33 Guru concluiu a tarefa, mas o download do áudio falhou (HTTP '+audioResponse.status+').',502);
+  }
+  const finalUrl=trustedAi33AudioUrl(audioResponse.url||audioUrl);
+  void finalUrl;
+  const contentType=(audioResponse.headers.get('content-type')??'').toLowerCase();
+  if(!(contentType.startsWith('audio/')||contentType.includes('application/octet-stream'))){
+    throw new HttpError('A AI33 Guru concluiu a tarefa, mas o endereço não retornou um arquivo de áudio.',502);
+  }
+  const bytes=Buffer.from(await audioResponse.arrayBuffer());
+  if(!bytes.length||bytes.length>MAX_AUDIO_BYTES){
+    throw new HttpError('O áudio retornado pela AI33 Guru está vazio ou excede 100 MB.',413);
+  }
+  return {bytes,alignment:undefined as VoiceAlignment|undefined};
+}
+
 async function parseVoiceProviderSuccess(
   response:Response,
   provider:VoiceGenerationProvider
@@ -323,6 +483,9 @@ async function generateVoiceProviderChunk(input:{
   voiceId:string;modelId:string;text:string;previousText:string;nextText:string;
 }){
   const label=voiceProviderLabel(input.runtime.provider);
+  if(isAi33GuruRuntime(input.runtime)){
+    return generateAi33GuruVoiceChunk(input);
+  }
   const encodedVoice=encodeURIComponent(input.voiceId);
   const endpoints=[
     '/v1/text-to-speech/'+encodedVoice+'/with-timestamps?output_format=mp3_44100_128',
