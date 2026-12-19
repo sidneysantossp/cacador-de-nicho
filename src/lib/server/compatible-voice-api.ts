@@ -10,6 +10,15 @@ export type CompatibleVoiceApiConfig={
   authMode:CompatibleVoiceApiAuthMode;
 };
 
+export function isAi33GuruVoiceApi(config:Pick<CompatibleVoiceApiConfig,'baseUrl'>){
+  try{
+    const url=new URL(config.baseUrl);
+    return url.protocol==='https:' &&
+      url.hostname.toLowerCase()==='ai33.acessoferramentasguru.online' &&
+      url.pathname.replace(/\\/+$/,'')==='/__api';
+  }catch{return false;}
+}
+
 function normalizeBaseUrl(value:string){
   const raw=value.trim().replace(/\/+$/,'');
   let url:URL;
@@ -73,11 +82,21 @@ export type CompatibleVoiceApiVoice={
 
 function normalizeVoices(body:unknown):CompatibleVoiceApiVoice[]{
   if(!body||typeof body!=='object')return [];
-  const rows=Array.isArray((body as {voices?:unknown}).voices)
-    ?(body as {voices:unknown[]}).voices
-    :Array.isArray((body as {data?:unknown}).data)
-      ?(body as {data:unknown[]}).data
-      :[];
+  const root=body as Record<string,unknown>;
+  const nested=root.data&&typeof root.data==='object'&&!Array.isArray(root.data)
+    ?root.data as Record<string,unknown>
+    :{};
+  const rows=Array.isArray(root.voices)
+    ?root.voices
+    :Array.isArray(root.items)
+      ?root.items
+      :Array.isArray(root.data)
+        ?root.data
+        :Array.isArray(nested.voices)
+          ?nested.voices
+          :Array.isArray(nested.items)
+            ?nested.items
+            :[];
   return rows.flatMap(item=>{
     if(!item||typeof item!=='object')return [];
     const row=item as Record<string,unknown>;
@@ -98,11 +117,14 @@ export async function listCompatibleVoiceApiVoices(
   config:CompatibleVoiceApiConfig,
   search=''
 ):Promise<CompatibleVoiceApiVoice[]>{
-  const candidates=['/v2/voices?page_size=100&include_total_count=false','/v1/voices'];
+  const ai33Guru=isAi33GuruVoiceApi(config);
+  const candidates=ai33Guru
+    ?['/v3/voices?provider=elevenlabs&page_size=100']
+    :['/v2/voices?page_size=100&include_total_count=false','/v1/voices'];
   let lastStatus=0;
   for(const candidate of candidates){
     const joiner=candidate.includes('?')?'&':'?';
-    const target=candidate+(search.trim()?joiner+'search='+encodeURIComponent(search.trim()):'');
+    const target=candidate+(!ai33Guru&&search.trim()?joiner+'search='+encodeURIComponent(search.trim()):'');
     let response:Response;
     try{
       response=await fetch(compatibleVoiceApiUrl(config,target),{
@@ -116,7 +138,10 @@ export async function listCompatibleVoiceApiVoices(
     lastStatus=response.status;
     if(response.ok){
       const voices=normalizeVoices(await response.json().catch(()=>({})));
-      if(voices.length)return voices.slice(0,100);
+      const filtered=search.trim()
+        ?voices.filter(voice=>(voice.name+' '+voice.voiceId+' '+voice.description).toLowerCase().includes(search.trim().toLowerCase()))
+        :voices;
+      if(filtered.length)return filtered.slice(0,100);
       if(candidate.startsWith('/v2/'))continue;
       throw new HttpError('A Voice API externa respondeu, mas não retornou nenhuma voz disponível.',422);
     }
