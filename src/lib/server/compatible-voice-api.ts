@@ -15,7 +15,7 @@ export function isAi33GuruVoiceApi(config:Pick<CompatibleVoiceApiConfig,'baseUrl
     const url=new URL(config.baseUrl);
     return url.protocol==='https:' &&
       url.hostname.toLowerCase()==='ai33.acessoferramentasguru.online' &&
-      url.pathname.replace(/\\/+$/,'')==='/__api';
+      url.pathname.replace(/\/+$/,'')==='/__api';
   }catch{return false;}
 }
 
